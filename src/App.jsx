@@ -176,6 +176,60 @@ function DesktopFlowLedger({ records, rowDetails, onEdit }) {
   return <div className="desktop-flow-ledger"><div className="desktop-flow-head"><span>日期</span><span>帳戶</span><span>分類</span><span>原因</span><span>支出</span><span>收入</span><span>帳戶餘額</span><span>總額</span></div><div>{records.map(record => <FlowRow record={record} details={rowDetails[record.id]} onEdit={onEdit} variant="ledger" key={record.id} />)}</div></div>;
 }
 
+const assetColors = [...chartColors, ...investmentColors];
+
+function AssetsView({ ledger, accounts, categoryDefinitions, expanded, onToggle, onEdit }) {
+  const items = useMemo(() => {
+    const fromAccounts = accounts.map(name => ({ key: `account:${name}`, name, label: '帳戶', value: ledger.balances[name] || 0 }));
+    // Buying an investment takes the money out of an account, but it is still
+    // held, so the net amount put in counts as an asset in its own right.
+    const fromInvestments = categoryDefinitions.filter(item => item.investment).map(item => ({
+      key: `category:${item.name}`,
+      name: item.name,
+      label: item.statsTag || defaultStatsTag,
+      value: -(ledger.categoryTotals[item.name] || 0),
+    }));
+    return [...fromAccounts, ...fromInvestments].filter(item => Math.abs(item.value) > 0);
+  }, [ledger.balances, ledger.categoryTotals, accounts, categoryDefinitions]);
+
+  const total = items.reduce((sum, item) => sum + item.value, 0);
+  const held = items.filter(item => item.value > 0);
+  const heldTotal = held.reduce((sum, item) => sum + item.value, 0);
+  const owedTotal = items.reduce((sum, item) => item.value < 0 ? sum + item.value : sum, 0);
+  const colorOf = key => assetColors[items.findIndex(item => item.key === key) % assetColors.length];
+
+  let angle = 0;
+  const chart = held.map(item => {
+    const start = angle;
+    angle += heldTotal ? item.value / heldTotal * 360 : 0;
+    return `${colorOf(item.key)} ${start}deg ${angle}deg`;
+  }).join(', ');
+
+  const rowsOf = item => ledger.rows.slice().reverse().filter(record => (
+    item.key.startsWith('account:') ? record.account === item.name : record.category === item.name
+  ));
+
+  return <section className="stats-content assets-content">
+    <div className="stats-overview">
+      <div className="donut" style={{ background: heldTotal ? `conic-gradient(${chart})` : '#292929' }}><div><span>總資產</span><strong>{plainMoney(total)}</strong></div></div>
+      <div className="stat-summaries"><article><span>持有</span><strong>{plainMoney(heldTotal)}</strong></article><article><span>負債</span><strong>{plainMoney(owedTotal)}</strong></article></div>
+    </div>
+    <div className="stat-list">
+      {items.length === 0
+        ? <div className="empty-state">目前沒有可統計的資產。</div>
+        : items.map(item => <div className="stat-entry" key={item.key}>
+          <button className="stat-row asset-row" aria-expanded={expanded === item.key} onClick={() => onToggle(item.key)}>
+            <i style={{ backgroundColor: colorOf(item.key) }}></i>
+            <span>{item.name}</span>
+            <b className={item.value < 0 ? 'negative' : ''}>{plainMoney(item.value)}</b>
+            <small>{item.value > 0 && heldTotal ? `${(item.value / heldTotal * 100).toFixed(1)}%` : item.label}</small>
+          </button>
+          {expanded === item.key && <div className="category-details"><FlowRows records={rowsOf(item)} onEdit={onEdit} showHint={false} /></div>}
+        </div>)}
+    </div>
+  </section>;
+}
+
 function StatsDialog({ ledger, accounts, categoryDefinitions, onClose, onEdit, onSettings }) {
   const [mode, setMode] = useState('month');
   const [account, setAccount] = useState('all');
@@ -240,8 +294,10 @@ function StatsDialog({ ledger, accounts, categoryDefinitions, onClose, onEdit, o
   const nextPeriodLabel = mode === 'year' ? '下一年' : mode === 'day' ? '下一日' : '下一月';
   const selectMode = nextMode => { setMode(nextMode); setExpandedCategory(''); };
   return <dialog open className="stats-dialog" aria-labelledby="stats-title">
-    <header className="stats-header"><button className="stats-close" onClick={onClose} aria-label="關閉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button><h2 id="stats-title">統計與流水</h2><div className="mode-tabs"><button className={mode === 'day' ? 'active' : ''} onClick={() => selectMode('day')}>日</button><button className={mode === 'month' ? 'active' : ''} onClick={() => selectMode('month')}>月</button><button className={mode === 'year' ? 'active' : ''} onClick={() => selectMode('year')}>年</button><button className={mode === 'all' ? 'active' : ''} onClick={() => selectMode('all')}>流水</button></div><button className="stats-settings" onClick={onSettings} aria-label="設定"><GearIcon /></button></header>
-    {mode !== 'all' ? <><div className="period-pager"><button onClick={() => movePeriod(-1)}>{previousPeriodLabel}</button><strong>{periodLabel}</strong><button onClick={() => movePeriod(1)}>{nextPeriodLabel}</button></div><section className="stats-content"><div className="stats-overview"><div className="donut" style={{ background: totalSpent ? `conic-gradient(${chart})` : '#292929' }}><div><span>支出</span><strong>{plainMoney(totalSpent)}</strong></div></div><div className="stat-summaries"><article><span>差額</span><strong>{plainMoney(stats.diff)}</strong></article><article><span>儲蓄</span><strong>{plainMoney(stats.save)}</strong></article></div></div><div className="stat-list">{visibleExpenseCategories.map((item, index) => <div className="stat-entry" key={item}><button className="stat-row" aria-expanded={expandedCategory === item} onClick={() => setExpandedCategory(current => current === item ? '' : item)}><i style={{ backgroundColor: chartColors[index % chartColors.length] }}></i><span>{item}</span><b>{plainMoney(Math.abs(stats.values[item]))}</b><small>{totalSpent ? `${(Math.abs(stats.values[item]) / totalSpent * 100).toFixed(1)}%` : '0.0%'}</small></button>{expandedCategory === item && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item)} onEdit={onEdit} showHint={false} /></div>}</div>)}</div><section className="investment-stats"><h3>帳目項目 <small>轉帳 {plainMoney(stats.transferTotal)}</small></h3>{visibleInvestmentDefinitions.map((item, index) => <div className="stat-entry" key={item.id}><button className="stat-row" aria-expanded={expandedCategory === item.name} onClick={() => setExpandedCategory(current => current === item.name ? '' : item.name)}><i style={{ backgroundColor: investmentColors[index % investmentColors.length] }}></i><span>{item.name}</span><b>{plainMoney(stats.investments[item.name])}</b><small>{item.statsTag || defaultStatsTag}</small></button>{expandedCategory === item.name && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item.name)} onEdit={onEdit} showHint={false} /></div>}</div>)}{categoryDefinitions.filter(item => item.systemRole === 'transfer' && (!item.hidden || Math.abs(stats.transferTotal) > 0)).map(item => <div className="stat-entry" key={item.id}><button className="stat-row" aria-expanded={expandedCategory === item.name} onClick={() => setExpandedCategory(current => current === item.name ? '' : item.name)}><i className="transfer-color"></i><span>{item.name}</span><b>{plainMoney(stats.transferTotal)}</b><small>轉帳</small></button>{expandedCategory === item.name && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item.name)} onEdit={onEdit} showHint={false} /></div>}</div>)}</section></section></> : <section className="logs"><div className="filters"><input className="log-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="查詢流水" aria-label="查詢流水" /><select value={account} onChange={event => setAccount(event.target.value)}><option value="all">所有帳戶</option>{accounts.map(item => <option key={item}>{item}</option>)}</select><select value={category} onChange={event => setCategory(event.target.value)}><option value="all">所有分類</option>{categories.map(item => <option key={item}>{item}</option>)}</select></div><DesktopFlowLedger records={visible} rowDetails={ledger.rowDetails} onEdit={onEdit} /><div className="mobile-flow-records"><FlowRows records={visible} onEdit={onEdit} /></div></section>}
+    <header className="stats-header"><button className="stats-close" onClick={onClose} aria-label="關閉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button><h2 id="stats-title">統計與流水</h2><div className="mode-tabs"><button className={mode === 'day' ? 'active' : ''} onClick={() => selectMode('day')}>日</button><button className={mode === 'month' ? 'active' : ''} onClick={() => selectMode('month')}>月</button><button className={mode === 'year' ? 'active' : ''} onClick={() => selectMode('year')}>年</button><button className={mode === 'assets' ? 'active' : ''} onClick={() => selectMode('assets')}>總資產</button><button className={mode === 'all' ? 'active' : ''} onClick={() => selectMode('all')}>流水</button></div><button className="stats-settings" onClick={onSettings} aria-label="設定"><GearIcon /></button></header>
+    {mode === 'assets'
+      ? <AssetsView ledger={ledger} accounts={accounts} categoryDefinitions={categoryDefinitions} expanded={expandedCategory} onToggle={key => setExpandedCategory(current => current === key ? '' : key)} onEdit={onEdit} />
+      : mode !== 'all' ? <><div className="period-pager"><button onClick={() => movePeriod(-1)}>{previousPeriodLabel}</button><strong>{periodLabel}</strong><button onClick={() => movePeriod(1)}>{nextPeriodLabel}</button></div><section className="stats-content"><div className="stats-overview"><div className="donut" style={{ background: totalSpent ? `conic-gradient(${chart})` : '#292929' }}><div><span>支出</span><strong>{plainMoney(totalSpent)}</strong></div></div><div className="stat-summaries"><article><span>差額</span><strong>{plainMoney(stats.diff)}</strong></article><article><span>儲蓄</span><strong>{plainMoney(stats.save)}</strong></article></div></div><div className="stat-list">{visibleExpenseCategories.map((item, index) => <div className="stat-entry" key={item}><button className="stat-row" aria-expanded={expandedCategory === item} onClick={() => setExpandedCategory(current => current === item ? '' : item)}><i style={{ backgroundColor: chartColors[index % chartColors.length] }}></i><span>{item}</span><b>{plainMoney(Math.abs(stats.values[item]))}</b><small>{totalSpent ? `${(Math.abs(stats.values[item]) / totalSpent * 100).toFixed(1)}%` : '0.0%'}</small></button>{expandedCategory === item && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item)} onEdit={onEdit} showHint={false} /></div>}</div>)}</div><section className="investment-stats"><h3>帳目項目 <small>轉帳 {plainMoney(stats.transferTotal)}</small></h3>{visibleInvestmentDefinitions.map((item, index) => <div className="stat-entry" key={item.id}><button className="stat-row" aria-expanded={expandedCategory === item.name} onClick={() => setExpandedCategory(current => current === item.name ? '' : item.name)}><i style={{ backgroundColor: investmentColors[index % investmentColors.length] }}></i><span>{item.name}</span><b>{plainMoney(stats.investments[item.name])}</b><small>{item.statsTag || defaultStatsTag}</small></button>{expandedCategory === item.name && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item.name)} onEdit={onEdit} showHint={false} /></div>}</div>)}{categoryDefinitions.filter(item => item.systemRole === 'transfer' && (!item.hidden || Math.abs(stats.transferTotal) > 0)).map(item => <div className="stat-entry" key={item.id}><button className="stat-row" aria-expanded={expandedCategory === item.name} onClick={() => setExpandedCategory(current => current === item.name ? '' : item.name)}><i className="transfer-color"></i><span>{item.name}</span><b>{plainMoney(stats.transferTotal)}</b><small>轉帳</small></button>{expandedCategory === item.name && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item.name)} onEdit={onEdit} showHint={false} /></div>}</div>)}</section></section></> : <section className="logs"><div className="filters"><input className="log-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="查詢流水" aria-label="查詢流水" /><select value={account} onChange={event => setAccount(event.target.value)}><option value="all">所有帳戶</option>{accounts.map(item => <option key={item}>{item}</option>)}</select><select value={category} onChange={event => setCategory(event.target.value)}><option value="all">所有分類</option>{categories.map(item => <option key={item}>{item}</option>)}</select></div><DesktopFlowLedger records={visible} rowDetails={ledger.rowDetails} onEdit={onEdit} /><div className="mobile-flow-records"><FlowRows records={visible} onEdit={onEdit} /></div></section>}
   </dialog>;
 }
 
