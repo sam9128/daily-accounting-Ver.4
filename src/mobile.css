@@ -307,6 +307,7 @@
   }
   .investment-stats { grid-column: auto; margin-top: 14px; }
   .stats-overview { display: block; }
+  .trend-day .trend-plot button:not(:nth-of-type(5n)):not(:nth-of-type(1)) .trend-tick { visibility: hidden; }
   .donut { width: min(250px, 66vw); margin: 0 auto 20px; }
   .donut strong { font-size: 34px; }
   .stat-summaries { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 22px; }

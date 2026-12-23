@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calculate, categories, completeTransfer, defaultAccounts, defaultCategoryDefinitions, monthlyTrend } from '../src/lib/ledger.js';
+import { calculate, categories, completeTransfer, defaultAccounts, defaultCategoryDefinitions, trend } from '../src/lib/ledger.js';
 
 // Public-safe synthetic records cover the formulas without embedding private history.
 const transactions = [
@@ -57,8 +57,15 @@ assert.equal(completeTransfer(entry('郵局存款', '轉零用金', 500, 0), def
 assert.equal(completeTransfer(entry('郵局存款', '轉零用金', 0, 500), defaultAccounts).expense, 500);
 assert.equal(completeTransfer(entry('郵局存款', '轉蛋', 500, 0), defaultAccounts).income, 0);
 
-const trend = monthlyTrend(transactions, '2026-07-21', defaultCategoryDefinitions);
-assert.deepEqual([trend.length, trend[0].date, trend[11].date], [12, '2025-08-01', '2026-07-01']);
-assert.deepEqual([trend[4].expense, trend[10].expense, trend[11].expense, trend[11].income], [50, 40, 100, 1000]);
+const trendOf = (date, scope) => trend(transactions, date, scope, defaultCategoryDefinitions, '2026-07-21');
+const months = trendOf('2026-07-21', 'month');
+assert.deepEqual([months.length, months[0].date, months[11].date], [12, '2025-08-01', '2026-07-01']);
+assert.deepEqual([months[4].expense, months[10].expense, months[11].expense, months[11].income], [50, 40, 100, 1000]);
+assert.equal(trendOf('2026-03-05', 'month')[11].date, '2026-07-01', 'Recent months keep the bars in place.');
+assert.equal(trendOf('2024-02-29', 'month')[11].date, '2024-02-01');
+const days = trendOf('2026-07-03', 'day');
+assert.deepEqual([days.length, days[20].date, days[20].expense, days[20].income], [31, '2026-07-21', 100, 1000]);
+assert.equal(trendOf('2024-02-29', 'day').length, 29);
+assert.deepEqual(trendOf('2026-07-21', 'year').map(item => [item.date, item.expense, item.income]), [['2025-01-01', 50, 0], ['2026-01-01', 140, 1000]]);
 
 console.log('Ledger formula validation passed with privacy-safe synthetic transactions.');

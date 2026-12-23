@@ -66,13 +66,26 @@ function periodStats(rows, targetDate, scope, categoryDefinitions) {
   return { values, total, save, diff: total + save, investments, transferTotal, expenseTotal };
 }
 
-// The twelve months ending with targetDate, oldest first.
-export function monthlyTrend(rows, targetDate, categoryDefinitions) {
-  const { year, month } = dateParts(targetDate);
-  return Array.from({ length: 12 }, (_, index) => {
-    const start = new Date(year, month - 12 + index, 1);
-    const date = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-01`;
-    const stats = periodStats(rows, date, 'month', categoryDefinitions);
+const isoDate = (year, month, day) => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+// Day: every day of the target month. Month and year: up to twelve periods that
+// stay put while the target is recent, and otherwise end with the target.
+function trendDates(rows, targetDate, scope, today) {
+  const target = dateParts(targetDate);
+  if (scope === 'day') return Array.from({ length: new Date(target.year, target.month, 0).getDate() }, (_, index) => isoDate(target.year, target.month, index + 1));
+  const periodOf = date => scope === 'year' ? date.year : date.year * 12 + date.month - 1;
+  const at = periodOf(target);
+  const now = periodOf(dateParts(today));
+  const end = at <= now && at > now - 12 ? now : at;
+  const periods = Array.from({ length: 12 }, (_, index) => end - 11 + index);
+  if (scope === 'month') return periods.map(period => isoDate(Math.floor(period / 12), period % 12 + 1, 1));
+  const firstYear = rows.reduce((first, row) => Math.min(first, dateParts(row.date).year), at);
+  return periods.filter(year => year >= firstYear).map(year => isoDate(year, 1, 1));
+}
+
+export function trend(rows, targetDate, scope, categoryDefinitions, today = localToday()) {
+  return trendDates(rows, targetDate, scope, today).map(date => {
+    const stats = periodStats(rows, date, scope, categoryDefinitions);
     return { date, expense: stats.total ? -stats.total : 0, income: stats.save };
   });
 }
