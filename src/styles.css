@@ -137,7 +137,7 @@ h2 { margin: 0; color: #ededed; font-size: 16px; line-height: 1.35; }
 .quick-categories > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
 .quick-categories button { min-height: 34px; padding: 5px; border: 1px solid #383838; border-radius: 10px; background: #202020; color: #969a9d; font-size: 12px; font-weight: 700; }
 .quick-categories button:hover { color: #f2f2f2; border-color: #4c4c4c; }
-.quick-categories button.active { color: #fff; border-color: var(--accent-line); background: #202938; box-shadow: inset 0 0 0 1px #58a6ff55; }
+.quick-categories button.active { color: #fff; border-color: var(--accent-line); background: #202938; box-shadow: inset 0 0 0 1px var(--accent-line); }
 .primary { min-height: 54px; border: 0; border-radius: 16px; background: var(--accent); color: #050505; font-weight: 750; }
 .primary:hover { background: #3c78ed; }
 .primary:disabled { cursor: not-allowed; opacity: .45; }
@@ -217,10 +217,10 @@ dialog::backdrop { background: #000b; }
   /* Fields grow with the window and the rest is shared between the rows, so the
      form fills the height of the list beside it without one large hole. */
   .quick-form { --tall: max(0px, 100vh - 700px); align-content: space-between; }
-  .quick-form input, .quick-form select { height: min(60px, 44px + var(--tall) * .05); }
-  .quick-form .expense input, .quick-form .income input { height: min(104px, 56px + var(--tall) * .15); }
-  .quick-categories button { min-height: min(88px, 34px + var(--tall) * .2); font-size: 13px; }
-  .quick-form .primary { min-height: min(68px, 54px + var(--tall) * .05); }
+  .quick-form input, .quick-form select { height: min(58px, 44px + var(--tall) * .04); font-size: 15px; }
+  .quick-form .expense input, .quick-form .income input { height: min(92px, 56px + var(--tall) * .1); font-size: 26px; }
+  .quick-form .quick-categories button { min-height: min(58px, 36px + var(--tall) * .06); border-radius: 11px; font-size: 15px; }
+  .quick-form .primary { min-height: min(60px, 50px + var(--tall) * .04); border-radius: 11px; font-size: 16px; }
 }
 
 @media (min-width: 1100px) {
