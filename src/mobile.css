@@ -93,9 +93,11 @@
   .accounts h2 { display: none; }
 
   .accounts > div {
-    display: flex;
-    grid-template-columns: none;
-    gap: 9px;
+    display: grid;
+    grid-template: repeat(2, auto) / none;
+    grid-auto-flow: column;
+    grid-auto-columns: 111px;
+    gap: 8px;
     margin: 0;
     padding: 1px 14px 3px 1px;
     overflow-x: auto;
@@ -106,10 +108,8 @@
   .accounts > div::-webkit-scrollbar { display: none; }
 
   .accounts > div > button {
-    flex: 0 0 111px;
-    min-width: 111px;
-    height: 84px;
-    padding: 11px 13px;
+    height: 54px;
+    padding: 6px 12px;
     border-color: #303030;
     border-radius: 16px;
     background: #191919;
@@ -123,7 +123,7 @@
   }
 
   .accounts > div > button > span {
-    margin-bottom: 7px;
+    margin-bottom: 4px;
     font-size: 12px;
   }
 
@@ -150,16 +150,20 @@
   .quick-form {
     display: none;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 17px 12px;
+    gap: 14px 12px;
     margin: 0;
-    padding: 24px 20px 12px;
+    padding: 18px 20px 12px;
     border-color: #303030;
     border-radius: 28px;
     background: #191919;
   }
 
   .view-add .quick-form { display: grid; }
-  .view-add #transactions { display: none; }
+  .view-add #transactions { margin: 14px 0; border-radius: 28px; }
+  .view-add .section-heading { height: 50px; }
+  .view-add .section-heading small,
+  .view-add .flow-row:nth-child(n+6),
+  html.keyboard-open .view-add #transactions { display: none; }
   .view-transactions .summary,
   .view-transactions .grid { display: none; }
   .view-overview .quick-form { display: none; }
@@ -201,7 +205,7 @@
   .quick-categories { display: none; }
 
   .quick-form .primary {
-    min-height: 64px;
+    min-height: 58px;
     margin-top: 2px;
     border-radius: 16px;
     font-size: 16px;
