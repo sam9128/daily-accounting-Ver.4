@@ -16,6 +16,15 @@ const sameText = (left, right) => normalized(left) === normalized(right);
 // starts with 轉 (轉蛋, 轉接頭) is an ordinary entry.
 export const isTransferTo = (record, account) => sameText(record.reason, `轉${account}`);
 
+// A transfer leaves one account and enters another, so both columns carry the
+// amount; with only one filled the grand total would drift.
+export function completeTransfer(values, accounts) {
+  const expense = num(values.expense);
+  const income = num(values.income);
+  if ((expense && income) || !accounts.some(account => !sameText(account, values.account) && isTransferTo(values, account))) return values;
+  return { ...values, expense: expense || income, income: income || expense };
+}
+
 const dateParts = value => {
   const [year, month, day] = String(value).slice(0, 10).split('-').map(Number);
   return { year, month, day };
@@ -57,6 +66,17 @@ function periodStats(rows, targetDate, scope, categoryDefinitions) {
   return { values, total, save, diff: total + save, investments, transferTotal, expenseTotal };
 }
 
+// The twelve months ending with targetDate, oldest first.
+export function monthlyTrend(rows, targetDate, categoryDefinitions) {
+  const { year, month } = dateParts(targetDate);
+  return Array.from({ length: 12 }, (_, index) => {
+    const start = new Date(year, month - 12 + index, 1);
+    const date = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-01`;
+    const stats = periodStats(rows, date, 'month', categoryDefinitions);
+    return { date, expense: stats.total ? -stats.total : 0, income: stats.save };
+  });
+}
+
 export function calculate(transactions, accounts = defaultAccounts, targetDate = localToday(), categoryDefinitions = defaultCategoryDefinitions) {
   const rows = transactions
     .filter(transaction => !transaction.deleted)
@@ -75,9 +95,9 @@ export function calculate(transactions, accounts = defaultAccounts, targetDate =
     total += delta;
     if (Object.hasOwn(categoryTotals, transaction.category)) categoryTotals[transaction.category] += delta;
 
-    const target = accounts.find(account => isTransferTo(transaction, account));
+    const target = accounts.find(account => account !== source?.account && isTransferTo(transaction, account));
     if (source) balances[source.account] += target ? -(expense || income) : delta;
-    if (target && target !== source?.account) balances[target] += income;
+    if (target) balances[target] += income;
     rowDetails[transaction.id] = {
       accountBalance: source ? balances[source.account] : delta,
       runningTotal: total,

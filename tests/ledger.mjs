@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calculate, categories, defaultAccounts } from '../src/lib/ledger.js';
+import { calculate, categories, completeTransfer, defaultAccounts, defaultCategoryDefinitions, monthlyTrend } from '../src/lib/ledger.js';
 
 // Public-safe synthetic records cover the formulas without embedding private history.
 const transactions = [
@@ -52,5 +52,13 @@ for (const accounts of [['零用金', '郵局存款'], ['郵局存款', '零用�
   assert.equal(calculate([entry('零用金', '轉蛋', 100, 0)], accounts).balances['零用金'], -100, 'Account order must not change a balance.');
   assert.deepEqual({ ...calculate([entry('郵局存款', '轉零用金', 500, 500)], accounts).balances }, { 零用金: 500, 郵局存款: -500 });
 }
+
+assert.equal(completeTransfer(entry('郵局存款', '轉零用金', 500, 0), defaultAccounts).income, 500);
+assert.equal(completeTransfer(entry('郵局存款', '轉零用金', 0, 500), defaultAccounts).expense, 500);
+assert.equal(completeTransfer(entry('郵局存款', '轉蛋', 500, 0), defaultAccounts).income, 0);
+
+const trend = monthlyTrend(transactions, '2026-07-21', defaultCategoryDefinitions);
+assert.deepEqual([trend.length, trend[0].date, trend[11].date], [12, '2025-08-01', '2026-07-01']);
+assert.deepEqual([trend[4].expense, trend[10].expense, trend[11].expense, trend[11].income], [50, 40, 100, 1000]);
 
 console.log('Ledger formula validation passed with privacy-safe synthetic transactions.');

@@ -13,7 +13,9 @@
 
 ## 同步與備份
 
-- Google Drive 保存 schema 5 的 JSON 備份，並可讀取舊 schema 4 備份。
+- Google Drive 保存 schema 6 的 JSON 備份，並可讀取 schema 4、5 的舊備份。
+- 自動同步週期可在設定 →「資料」調整；新增、修改、刪除流水都會依週期觸發。
+- 帳戶間轉帳記成一筆：來源帳戶、原因「轉<目標帳戶>」、支出與收入兩欄同額。
 - 同步採交易 ID 合併，`updatedAt` 較新的版本優先。
 - OAuth 權杖只保存在記憶體，不寫入 IndexedDB 或 LocalStorage。
 - 空裝置若在 Drive 找不到備份會停止操作，不會建立或上傳空帳本。

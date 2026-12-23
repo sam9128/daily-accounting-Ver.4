@@ -66,7 +66,7 @@
     grid-row: 1;
     align-self: center;
     min-width: 92px;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.65;
     text-align: right;
     color: #aaa;
@@ -179,7 +179,7 @@
 
   .quick-form label {
     gap: 7px;
-    font-size: 10px;
+    font-size: 12px;
     letter-spacing: .02em;
   }
 
@@ -202,6 +202,7 @@
 
   .quick-form .expense { color: var(--expense-muted); }
   .quick-form .income { color: var(--income-muted); }
+  .quick-form .transfer-amount { color: #afb3b6; }
   .quick-categories { display: none; }
 
   .quick-form .primary {
@@ -248,12 +249,12 @@
     border: 0;
     background: transparent;
     color: #8e8e8e;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .mobile-nav .mobile-settings { display: grid; place-content: center; justify-items: center; gap: 2px; }
   .mobile-settings .gear-icon { width: 17px; height: 17px; }
-  .mobile-settings span { font-size: 9px; }
+  .mobile-settings span { font-size: 12px; }
 
   .mobile-nav button.active {
     color: #f1f1f1;
@@ -302,7 +303,7 @@
     grid-template-columns: 76px minmax(0, 1fr) 76px;
   }
   .period-pager strong { font-size: 14px; letter-spacing: .03em; }
-  .period-pager button { min-height: 34px; font-size: 11px; }
+  .period-pager button { min-height: 34px; font-size: 12px; }
   .stats-content {
     height: calc(100dvh - 128px);
     display: block;
@@ -316,7 +317,7 @@
   .stat-summaries { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 22px; }
   .stat-summaries article { min-height: 88px; padding: 14px; text-align: center; }
   .stat-summaries strong { font-size: 20px; }
-  .stat-row { min-height: 52px; grid-template-columns: 5px 26px minmax(0, 1fr) 58px; gap: 11px; }
+  .stat-row { min-height: 52px; grid-template-columns: 5px fit-content(50%) minmax(0, 1fr) 58px; gap: 11px; }
   .stat-row b { font-size: 14px; }
   .logs { height: calc(100dvh - 72px); }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 14px; }
@@ -327,7 +328,7 @@
   .mobile-flow-records { display: block; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .logs .flow-row { grid-template-columns: minmax(0, 1fr) 110px; }
   .flow-row { min-height: 82px; padding: 12px 3px; }
-  .flow-amounts small { grid-template-columns: 28px 1fr; font-size: 10px; }
+  .flow-amounts small { grid-template-columns: 28px 1fr; font-size: 12px; }
   .edit-dialog { width: calc(100vw - 32px); padding: 22px 18px; }
   .edit-dialog form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .edit-actions { grid-template-columns: 1fr; }

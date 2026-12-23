@@ -27,7 +27,7 @@ function CatalogItem({ item, type, usage, sorting, canMoveUp, canMoveDown, onSta
   return <article className={`catalog-item${item.hidden ? ' is-hidden' : ''}${sorting ? ' is-sorting' : ''}`} data-catalog-id={item.id} onPointerDown={beginHold} onPointerMove={trackHold} onPointerUp={cancelHold} onPointerCancel={cancelHold} onContextMenu={event => event.preventDefault()}>
     <div className="catalog-copy">
       <strong>{item.name}</strong>
-      <small>{usage ? `${usage} 筆流水` : '尚無流水'}{type === 'category' && <> · {item.investment ? `統計顯示「${item.statsTag || defaultStatsTag}」` : item.systemRole === 'saving' ? '儲蓄統計' : item.systemRole === 'transfer' ? '轉帳統計' : '支出統計'}</>}</small>
+      <small>{usage ? `${usage} 筆流水` : '尚無流水'}{type === 'category' && <> · {item.investment ? `統計顯示「${item.statsTag || defaultStatsTag}」` : item.systemRole === 'saving' ? '收入統計' : item.systemRole === 'transfer' ? '轉帳統計' : '支出統計'}</>}</small>
     </div>
     <div className="catalog-actions">
       {sorting

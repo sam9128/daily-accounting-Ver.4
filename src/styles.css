@@ -30,7 +30,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 #root { min-height: 100vh; }
 
 main {
-  width: min(1500px, 100%);
+  width: min(2000px, 100%);
   min-width: 0;
   min-height: 100vh;
   margin: 0 auto;
@@ -94,7 +94,7 @@ h2 { margin: 0; color: #ededed; font-size: 16px; line-height: 1.35; }
 }
 .accounts > div > button:hover { background: var(--surface-raised); border-color: #4a4d50; }
 .accounts > div > button.selected { border-color: var(--accent-line); box-shadow: inset 0 0 0 1px var(--accent-line); }
-.accounts > div > button > span { display: block; margin-bottom: 5px; overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 500; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.accounts > div > button > span { display: block; margin-bottom: 5px; overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .accounts > div > button > b { display: block; max-width: 100%; overflow: hidden; color: var(--text); font-size: 15px; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .accounts > div > button > b > span { display: inline; margin: 0; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; }
 .accounts > div > button b .mobile-value { display: none; }
@@ -117,7 +117,7 @@ h2 { margin: 0; color: #ededed; font-size: 16px; line-height: 1.35; }
 .form-heading, .quick-form .wide, .quick-form .primary { grid-column: 1 / -1; }
 .form-heading { padding-bottom: 3px; }
 .form-heading h2 { font-size: 17px; }
-.quick-form label, dialog label { display: grid; gap: 7px; color: #afb3b6; font-size: 11px; font-weight: 600; }
+.quick-form label, dialog label { display: grid; gap: 7px; color: #afb3b6; font-size: 12px; font-weight: 600; }
 .quick-form input, .quick-form select, dialog input {
   width: 100%;
   min-width: 0;
@@ -130,11 +130,12 @@ h2 { margin: 0; color: #ededed; font-size: 16px; line-height: 1.35; }
 }
 .quick-form .expense { color: var(--expense-muted); }
 .quick-form .income { color: var(--income-muted); }
+.quick-form .transfer-amount { color: #afb3b6; }
 .quick-form .expense input, .quick-form .income input { height: 56px; font-size: 22px; font-weight: 750; }
 .quick-categories { grid-column: 1 / -1; display: none; gap: 8px; align-content: start; }
-.quick-categories > span { color: var(--muted); font-size: 10px; font-weight: 650; }
+.quick-categories > span { color: var(--muted); font-size: 12px; font-weight: 650; }
 .quick-categories > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
-.quick-categories button { min-height: 34px; padding: 5px; border: 1px solid #383838; border-radius: 10px; background: #202020; color: #969a9d; font-size: 11px; font-weight: 700; }
+.quick-categories button { min-height: 34px; padding: 5px; border: 1px solid #383838; border-radius: 10px; background: #202020; color: #969a9d; font-size: 12px; font-weight: 700; }
 .quick-categories button:hover { color: #f2f2f2; border-color: #4c4c4c; }
 .quick-categories button.active { color: #fff; border-color: var(--accent-line); background: #202938; box-shadow: inset 0 0 0 1px #58a6ff55; }
 .primary { min-height: 54px; border: 0; border-radius: 16px; background: var(--accent); color: #050505; font-weight: 750; }
@@ -145,7 +146,7 @@ h2 { margin: 0; color: #ededed; font-size: 16px; line-height: 1.35; }
 .recent-flow { padding: 0 16px 8px; overflow: hidden; }
 .section-heading { height: 58px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .section-heading > div { display: grid; gap: 2px; }
-.section-heading small { color: var(--muted); font-size: 10px; font-weight: 600; }
+.section-heading small { color: var(--muted); font-size: 12px; font-weight: 600; }
 .flow-rows { min-width: 0; }
 .recent-flow .flow-rows { max-height: calc(100dvh - var(--above) - 96px - max(0px, var(--home-metric-rows, 3) * 23.4px - 68px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #414447 transparent; }
 .flow-row {
@@ -166,13 +167,13 @@ h2 { margin: 0; color: #ededed; font-size: 16px; line-height: 1.35; }
 .flow-row { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .flow-row.pressing { background: #ffffff0c; box-shadow: inset 3px 0 0 #8d969d; }
 .flow-row > * { pointer-events: none; }
-.flow-edit-hint { padding: 7px 4px 5px; color: #767b7f; font-size: 10px; letter-spacing: .04em; }
+.flow-edit-hint { padding: 7px 4px 5px; color: #767b7f; font-size: 12px; letter-spacing: .04em; }
 .flow-copy { min-width: 0; display: grid; gap: 2px; }
-.flow-copy small { color: #8f9498; font-size: 10px; font-weight: 750; letter-spacing: .12em; }
+.flow-copy small { color: #8f9498; font-size: 12px; font-weight: 750; letter-spacing: .12em; }
 .flow-copy b { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.flow-copy em { color: #8f9498; font-size: 11px; font-style: normal; font-weight: 650; }
+.flow-copy em { color: #8f9498; font-size: 12px; font-style: normal; font-weight: 650; }
 .flow-amounts { display: grid; align-self: end; gap: 2px; }
-.flow-amounts small { display: grid; grid-template-columns: 32px 1fr; gap: 5px; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.flow-amounts small { display: grid; grid-template-columns: 32px 1fr; gap: 5px; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .flow-amounts small b { text-align: right; }
 .empty-state { padding: 44px 18px; color: var(--muted); font-size: 13px; text-align: center; }
 
