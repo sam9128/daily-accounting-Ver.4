@@ -43,6 +43,7 @@
 .stat-summaries span { color: var(--muted); font-size: 12px; }
 .stat-summaries strong { font-size: 25px; font-variant-numeric: tabular-nums; }
 .stat-summaries article:last-child strong { color: var(--income); }
+.assets-content .stat-summaries article:last-child strong { color: inherit; }
 .stat-list { min-width: 0; border-top: 1px solid var(--line-soft); }
 .stat-entry { border-bottom: 1px solid var(--line-soft); }
 .stat-row { width: 100%; min-height: 54px; display: grid; grid-template-columns: 5px 32px 1fr 70px; gap: 15px; align-items: center; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; }
@@ -169,6 +170,12 @@
 .settings-card .last-sync { grid-column: 1 / -1; text-align: right; }
 .settings-card .sync-interval { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 11px; font-weight: 650; }
 .settings-card .sync-interval select { min-width: 140px; height: 38px; padding: 6px 10px; border: 1px solid #45484b; border-radius: 10px; background: #202224; color: #e7e9ea; font-size: 12px; }
+
+/* The eight-column table needs more room than a tablet has. */
+@media (max-width: 900px) {
+  .desktop-flow-ledger { display: none; }
+  .mobile-flow-records { display: block; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+}
 
 @media (min-width: 1200px) {
   .stats-content { grid-template-columns: minmax(280px, .78fr) minmax(340px, 1fr) minmax(270px, .75fr); align-items: stretch; overflow: hidden; }

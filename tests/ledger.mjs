@@ -46,4 +46,11 @@ assert.equal(investmentLedger.month.diff, 0);
 assert.equal(investmentLedger.month.transferTotal, 0);
 assert.equal(investmentLedger.month.expenseTotal, 0);
 
+const entry = (account, reason, expense, income) => ({ id: `${account}-${reason}`, sequence: 1, date: '2026-07-21', account, category: '樂', reason, expense, income });
+for (const accounts of [['零用金', '郵局存款'], ['郵局存款', '零用金']]) {
+  assert.equal(calculate([entry('郵局存款', '轉蛋', 100, 0)], accounts).balances['郵局存款'], -100, 'Only 轉<account> is a transfer.');
+  assert.equal(calculate([entry('零用金', '轉蛋', 100, 0)], accounts).balances['零用金'], -100, 'Account order must not change a balance.');
+  assert.deepEqual({ ...calculate([entry('郵局存款', '轉零用金', 500, 500)], accounts).balances }, { 零用金: 500, 郵局存款: -500 });
+}
+
 console.log('Ledger formula validation passed with privacy-safe synthetic transactions.');

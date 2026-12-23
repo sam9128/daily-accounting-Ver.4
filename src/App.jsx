@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SettingsDialog, { GearIcon } from './components/SettingsDialog.jsx';
 import { all, initializeDatabase, put, putMany, settingsObject } from './lib/db.js';
 import { alignTransactionsToCatalog, catalogFromBackup, catalogUsage, cleanCatalogName, defaultStatsTag, mergeCatalog, moveCatalogEntry, normalizeCatalog, renameTransactionReferences, sameCatalogName } from './lib/catalog.js';
-import { calculate, defaultAccounts, num } from './lib/ledger.js';
+import { calculate, defaultAccounts, isTransferTo, num } from './lib/ledger.js';
 import { connectDrive, downloadBackup, hasFreshDriveToken, mergeTransactions, prepareDrive, uploadBackup } from './lib/drive.js';
 import { driveSyncDue as isDriveSyncDue, loadPreferences, savePreferences } from './lib/preferences.js';
 import { findHomeMetric, homeMetricTone, maxHomeMetrics, moveHomeMetric, normalizeHomeMetrics } from './lib/metrics.js';
@@ -106,6 +106,7 @@ function QuickTransactionForm({ accounts, categories, preferences, selectedAccou
 
 const chartColors = ['#d96b64', '#c07a49', '#c9a64a', '#6e9d68', '#4f9198', '#5f79a8', '#8163a8', '#98658f', '#777b80'];
 const investmentColors = ['#7186a8', '#9a7c63', '#708f82'];
+const assetColors = [...chartColors, ...investmentColors];
 
 const longPressDuration = 550;
 
@@ -185,8 +186,6 @@ function DesktopFlowLedger({ records, rowDetails, onEdit }) {
   return <div className="desktop-flow-ledger"><div className="desktop-flow-head"><span>日期</span><span>帳戶</span><span>分類</span><span>原因</span><span>支出</span><span>收入</span><span>帳戶餘額</span><span>總額</span></div><div>{records.map(record => <FlowRow record={record} details={rowDetails[record.id]} onEdit={onEdit} variant="ledger" key={record.id} />)}</div></div>;
 }
 
-const assetColors = [...chartColors, ...investmentColors];
-
 function AssetsView({ ledger, accounts, categoryDefinitions, expanded, onToggle, onEdit }) {
   const items = useMemo(() => {
     const fromAccounts = accounts
@@ -221,13 +220,13 @@ function AssetsView({ ledger, accounts, categoryDefinitions, expanded, onToggle,
   }).join(', ');
 
   const rowsOf = item => ledger.rows.slice().reverse().filter(record => (
-    item.key.startsWith('account:') ? record.account === item.name : record.category === item.name
+    item.key.startsWith('account:') ? record.account === item.name || isTransferTo(record, item.name) : record.category === item.name
   ));
 
   return <section className="stats-content assets-content">
     <div className="stats-overview">
       <div className="donut" style={{ background: heldTotal ? `conic-gradient(${chart})` : '#292929' }}><div><span>總資產</span><strong>{plainMoney(total)}</strong></div></div>
-      <div className="stat-summaries"><article><span>持有</span><strong>{plainMoney(heldTotal)}</strong></article><article><span>負債</span><strong>{plainMoney(owedTotal)}</strong></article></div>
+      <div className="stat-summaries"><article><span>持有</span><strong>{plainMoney(heldTotal)}</strong></article><article><span>負債</span><strong className={owedTotal < 0 ? 'negative' : ''}>{plainMoney(owedTotal)}</strong></article></div>
     </div>
     <div className="stat-list">
       {items.length === 0
@@ -289,7 +288,7 @@ function StatsDialog({ ledger, accounts, categoryDefinitions, onClose, onEdit, o
   const chart = amounts.map((value, index) => {
     const start = angle;
     angle += totalSpent ? value / totalSpent * 360 : 0;
-    return `${chartColors[index]} ${start}deg ${angle}deg`;
+    return `${assetColors[index % assetColors.length]} ${start}deg ${angle}deg`;
   }).join(', ');
   const movePeriod = direction => {
     const date = new Date(`${cursorDate}T12:00:00`);
@@ -312,7 +311,7 @@ function StatsDialog({ ledger, accounts, categoryDefinitions, onClose, onEdit, o
     <header className="stats-header"><button className="stats-close" onClick={onClose} aria-label="關閉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button><h2 id="stats-title">統計與流水</h2><div className="mode-tabs"><button className={mode === 'day' ? 'active' : ''} onClick={() => selectMode('day')}>日</button><button className={mode === 'month' ? 'active' : ''} onClick={() => selectMode('month')}>月</button><button className={mode === 'year' ? 'active' : ''} onClick={() => selectMode('year')}>年</button><button className={mode === 'assets' ? 'active' : ''} onClick={() => selectMode('assets')}>總資產</button><button className={mode === 'all' ? 'active' : ''} onClick={() => selectMode('all')}>流水</button></div><button className="stats-settings" onClick={onSettings} aria-label="設定"><GearIcon /></button></header>
     {mode === 'assets'
       ? <AssetsView ledger={ledger} accounts={accounts} categoryDefinitions={categoryDefinitions} expanded={expandedCategory} onToggle={key => setExpandedCategory(current => current === key ? '' : key)} onEdit={onEdit} />
-      : mode !== 'all' ? <><div className="period-pager"><button onClick={() => movePeriod(-1)}>{previousPeriodLabel}</button><strong>{periodLabel}</strong><button onClick={() => movePeriod(1)}>{nextPeriodLabel}</button></div><section className="stats-content"><div className="stats-overview"><div className="donut" style={{ background: totalSpent ? `conic-gradient(${chart})` : '#292929' }}><div><span>支出</span><strong>{plainMoney(totalSpent)}</strong></div></div><div className="stat-summaries"><article><span>差額</span><strong>{plainMoney(stats.diff)}</strong></article><article><span>儲蓄</span><strong>{plainMoney(stats.save)}</strong></article></div></div><div className="stat-list">{visibleExpenseCategories.map((item, index) => <div className="stat-entry" key={item}><button className="stat-row" aria-expanded={expandedCategory === item} onClick={() => setExpandedCategory(current => current === item ? '' : item)}><i style={{ backgroundColor: chartColors[index % chartColors.length] }}></i><span>{item}</span><b>{plainMoney(Math.abs(stats.values[item]))}</b><small>{totalSpent ? `${(Math.abs(stats.values[item]) / totalSpent * 100).toFixed(1)}%` : '0.0%'}</small></button>{expandedCategory === item && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item)} onEdit={onEdit} showHint={false} /></div>}</div>)}</div><section className="investment-stats"><h3>帳目項目 <small>轉帳 {plainMoney(stats.transferTotal)}</small></h3>{visibleInvestmentDefinitions.map((item, index) => <div className="stat-entry" key={item.id}><button className="stat-row" aria-expanded={expandedCategory === item.name} onClick={() => setExpandedCategory(current => current === item.name ? '' : item.name)}><i style={{ backgroundColor: investmentColors[index % investmentColors.length] }}></i><span>{item.name}</span><b className={stats.investments[item.name] > 0 ? 'negative' : ''}>{plainMoney(asHolding(stats.investments[item.name]))}</b><small>{item.statsTag || defaultStatsTag}</small></button>{expandedCategory === item.name && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item.name)} onEdit={onEdit} showHint={false} /></div>}</div>)}{categoryDefinitions.filter(item => item.systemRole === 'transfer' && (!item.hidden || Math.abs(stats.transferTotal) > 0)).map(item => <div className="stat-entry" key={item.id}><button className="stat-row" aria-expanded={expandedCategory === item.name} onClick={() => setExpandedCategory(current => current === item.name ? '' : item.name)}><i className="transfer-color"></i><span>{item.name}</span><b>{plainMoney(stats.transferTotal)}</b><small>轉帳</small></button>{expandedCategory === item.name && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item.name)} onEdit={onEdit} showHint={false} /></div>}</div>)}</section></section></> : <section className="logs"><div className="filters"><input className="log-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="查詢流水" aria-label="查詢流水" /><select value={account} onChange={event => setAccount(event.target.value)}><option value="all">所有帳戶</option>{accounts.map(item => <option key={item}>{item}</option>)}</select><select value={category} onChange={event => setCategory(event.target.value)}><option value="all">所有分類</option>{categories.map(item => <option key={item}>{item}</option>)}</select></div><DesktopFlowLedger records={visible} rowDetails={ledger.rowDetails} onEdit={onEdit} /><div className="mobile-flow-records"><FlowRows records={visible} onEdit={onEdit} /></div></section>}
+      : mode !== 'all' ? <><div className="period-pager"><button onClick={() => movePeriod(-1)}>{previousPeriodLabel}</button><strong>{periodLabel}</strong><button onClick={() => movePeriod(1)}>{nextPeriodLabel}</button></div><section className="stats-content"><div className="stats-overview"><div className="donut" style={{ background: totalSpent ? `conic-gradient(${chart})` : '#292929' }}><div><span>支出</span><strong>{plainMoney(totalSpent)}</strong></div></div><div className="stat-summaries"><article><span>差額</span><strong>{plainMoney(stats.diff)}</strong></article><article><span>儲蓄</span><strong>{plainMoney(stats.save)}</strong></article></div></div><div className="stat-list">{visibleExpenseCategories.map((item, index) => <div className="stat-entry" key={item}><button className="stat-row" aria-expanded={expandedCategory === item} onClick={() => setExpandedCategory(current => current === item ? '' : item)}><i style={{ backgroundColor: assetColors[index % assetColors.length] }}></i><span>{item}</span><b>{plainMoney(Math.abs(stats.values[item]))}</b><small>{totalSpent ? `${(Math.abs(stats.values[item]) / totalSpent * 100).toFixed(1)}%` : '0.0%'}</small></button>{expandedCategory === item && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item)} onEdit={onEdit} showHint={false} /></div>}</div>)}</div><section className="investment-stats"><h3>帳目項目 <small>轉帳 {plainMoney(stats.transferTotal)}</small></h3>{visibleInvestmentDefinitions.map((item, index) => <div className="stat-entry" key={item.id}><button className="stat-row" aria-expanded={expandedCategory === item.name} onClick={() => setExpandedCategory(current => current === item.name ? '' : item.name)}><i style={{ backgroundColor: investmentColors[index % investmentColors.length] }}></i><span>{item.name}</span><b className={stats.investments[item.name] > 0 ? 'negative' : ''}>{plainMoney(asHolding(stats.investments[item.name]))}</b><small>{item.statsTag || defaultStatsTag}</small></button>{expandedCategory === item.name && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item.name)} onEdit={onEdit} showHint={false} /></div>}</div>)}{categoryDefinitions.filter(item => item.systemRole === 'transfer' && (!item.hidden || Math.abs(stats.transferTotal) > 0)).map(item => <div className="stat-entry" key={item.id}><button className="stat-row" aria-expanded={expandedCategory === item.name} onClick={() => setExpandedCategory(current => current === item.name ? '' : item.name)}><i className="transfer-color"></i><span>{item.name}</span><b>{plainMoney(stats.transferTotal)}</b><small>轉帳</small></button>{expandedCategory === item.name && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item.name)} onEdit={onEdit} showHint={false} /></div>}</div>)}</section></section></> : <section className="logs"><div className="filters"><input className="log-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="查詢流水" aria-label="查詢流水" /><select value={account} onChange={event => setAccount(event.target.value)}><option value="all">所有帳戶</option>{accounts.map(item => <option key={item}>{item}</option>)}</select><select value={category} onChange={event => setCategory(event.target.value)}><option value="all">所有分類</option>{categories.map(item => <option key={item}>{item}</option>)}</select></div><DesktopFlowLedger records={visible} rowDetails={ledger.rowDetails} onEdit={onEdit} /><div className="mobile-flow-records"><FlowRows records={visible} onEdit={onEdit} /></div></section>}
   </dialog>;
 }
 
@@ -548,7 +547,7 @@ export default function App() {
       ? `分類已更新為「${value}」${investmentChanged ? `，並${investment ? '加入' : '移出'}統計` : ''}。`
       : investment
         ? `「${value}」會在統計中顯示為「${tag}」。`
-        : `「${value}」已不列入統計。`);
+        : `「${value}」已改為一般支出分類。`);
     return true;
   };
 
@@ -591,54 +590,62 @@ export default function App() {
   const driveSyncDue = () => isDriveSyncDue(preferences);
 
 
+  // Called straight from the tap so the browser still allows a Google window.
+  const authorizeAutoSync = () => preferences.autoDriveSync && CLIENT_ID && driveSyncDue()
+    ? connectDrive(CLIENT_ID, { interactive: false }).then(() => null, error => error)
+    : null;
+  const runAutoSync = (authorization, localRecords) => authorization?.then(error => {
+    if (error) {
+      setBackgroundSyncState('waiting-auth');
+      setNotice(`已保存在本機；${error.message || 'Google 登入未完成。'}`);
+      return;
+    }
+    setBackgroundSyncState('syncing');
+    setSyncing(true);
+    const task = driveSyncQueueRef.current.catch(() => {}).then(() => synchronizeDriveData(localRecords));
+    driveSyncQueueRef.current = task;
+    void task
+      .then(result => { setBackgroundSyncState('synced'); setNotice(`已自動同步 ${result.merged.length} 筆資料到 Drive。`); })
+      .catch(syncError => { setBackgroundSyncState('error'); setNotice(`已保存在本機；${syncError.message || 'Drive 自動同步未完成。'}`); })
+      .finally(() => setSyncing(false));
+  });
+
   const addTransaction = async values => {
     if (!num(values.expense) && !num(values.income)) { setNotice('請填入支出或收入。'); return false; }
-    const automaticAuthorization = preferences.autoDriveSync && CLIENT_ID && driveSyncDue()
-      ? connectDrive(CLIENT_ID, { interactive: false }).then(() => null, error => error)
-      : null;
+    const authorization = authorizeAutoSync();
     const record = { id: crypto.randomUUID(), sequence: Math.max(0, ...transactions.map(item => item.sequence || 0)) + 1, ...values, expense: num(values.expense), income: num(values.income), updatedAt: new Date().toISOString(), revision: 1, deleted: false };
     await put('transactions', record);
     const localRecords = [...transactions, record];
     setTransactions(localRecords);
     const next = { ...preferences, lastAccount: values.account, lastCategory: values.category };
     setPreferences(next); savePreferences(next);
-    setNotice(automaticAuthorization ? '已儲存到這台裝置，正在同步…' : '已儲存到這台裝置。');
+    setNotice(authorization ? '已儲存到這台裝置，正在同步…' : '已儲存到這台裝置。');
     setMobileView('add');
-    if (automaticAuthorization) {
-      void automaticAuthorization.then(error => {
-        if (error) {
-          setBackgroundSyncState('waiting-auth');
-          setNotice(`已保存在本機；${error.message || 'Google 登入未完成。'}`);
-          return;
-        }
-        setBackgroundSyncState('syncing');
-        setSyncing(true);
-        const task = driveSyncQueueRef.current.catch(() => {}).then(() => synchronizeDriveData(localRecords));
-        driveSyncQueueRef.current = task;
-        void task
-          .then(result => { setBackgroundSyncState('synced'); setNotice(`已自動同步 ${result.merged.length} 筆資料到 Drive。`); })
-          .catch(syncError => { setBackgroundSyncState('error'); setNotice(`已保存在本機；${syncError.message || 'Drive 自動同步未完成。'}`); })
-          .finally(() => setSyncing(false));
-      });
-    }
+    runAutoSync(authorization, localRecords);
     return true;
   };
 
   const saveEditedTransaction = async values => {
     if (!num(values.expense) && !num(values.income)) { setNotice('請填入支出或收入。'); return; }
+    const authorization = authorizeAutoSync();
     const record = { ...values, updatedAt: new Date().toISOString(), revision: (values.revision || 0) + 1 };
     await put('transactions', record);
-    setTransactions(current => current.map(item => item.id === record.id ? record : item));
+    const localRecords = transactions.map(item => item.id === record.id ? record : item);
+    setTransactions(localRecords);
     setEditing(null);
-    setNotice('交易已修改並保存在本機。');
+    setNotice(authorization ? '交易已修改，正在同步…' : '交易已修改並保存在本機。');
+    runAutoSync(authorization, localRecords);
   };
 
   const deleteTransaction = async record => {
+    const authorization = authorizeAutoSync();
     const tombstone = { ...record, deleted: true, updatedAt: new Date().toISOString(), revision: (record.revision || 0) + 1 };
     await put('transactions', tombstone);
-    setTransactions(current => current.map(item => item.id === tombstone.id ? tombstone : item));
+    const localRecords = transactions.map(item => item.id === tombstone.id ? tombstone : item);
+    setTransactions(localRecords);
     setEditing(null);
-    setNotice('流水已刪除，變更會在下次同步時套用到其他裝置。');
+    setNotice(authorization ? '流水已刪除，正在同步…' : '流水已刪除，變更會在下次同步時套用到其他裝置。');
+    runAutoSync(authorization, localRecords);
   };
 
   const backupPayload = () => ({ schema: 6, catalog, accounts: allAccounts, categories: categoryDefinitions, transactions, catalogUpdatedAt: catalog.updatedAt, exportedAt: new Date().toISOString() });
@@ -709,7 +716,7 @@ export default function App() {
   useEffect(() => {
     if (!databaseReady || backgroundLoadAttemptedRef.current) return;
     backgroundLoadAttemptedRef.current = true;
-    void attemptBackgroundDriveSync({ interactive: true });
+    void attemptBackgroundDriveSync({ interactive: syncIntervalHours > 0 });
   }, [databaseReady]);
 
   useEffect(() => {

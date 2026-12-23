@@ -12,6 +12,10 @@ export const num = value => Number.isFinite(Number(value)) ? Number(value) : 0;
 
 const normalized = value => String(value ?? '').trim().toLocaleLowerCase('en-US');
 const sameText = (left, right) => normalized(left) === normalized(right);
+// A transfer names another account, e.g. 轉郵局存款. Anything else that merely
+// starts with 轉 (轉蛋, 轉接頭) is an ordinary entry.
+export const isTransferTo = (record, account) => sameText(record.reason, `轉${account}`);
+
 const dateParts = value => {
   const [year, month, day] = String(value).slice(0, 10).split('-').map(Number);
   return { year, month, day };
@@ -60,7 +64,7 @@ export function calculate(transactions, accounts = defaultAccounts, targetDate =
   const balances = Object.fromEntries(accounts.map(account => [account, 0]));
   const categoryTotals = Object.fromEntries(categoryDefinitions.map(category => [category.name, 0]));
   const rowDetails = {};
-  const accountKeys = new Map(accounts.map((account, index) => [normalized(account), { account, index }]));
+  const accountKeys = new Map(accounts.map(account => [normalized(account), { account }]));
   let total = 0;
 
   for (const transaction of rows) {
@@ -68,18 +72,12 @@ export function calculate(transactions, accounts = defaultAccounts, targetDate =
     const income = num(transaction.income);
     const delta = income - expense;
     const source = accountKeys.get(normalized(transaction.account));
-    const reason = String(transaction.reason ?? '').trim();
     total += delta;
     if (Object.hasOwn(categoryTotals, transaction.category)) categoryTotals[transaction.category] += delta;
 
-    for (let index = 0; index < accounts.length; index += 1) {
-      const account = accounts[index];
-      if (source?.index === index) {
-        balances[account] += normalized(reason).startsWith('轉') ? (index === 0 ? -expense : -income) : delta;
-      } else if (sameText(reason, `轉${account}`)) {
-        balances[account] += income;
-      }
-    }
+    const target = accounts.find(account => isTransferTo(transaction, account));
+    if (source) balances[source.account] += target ? -(expense || income) : delta;
+    if (target && target !== source?.account) balances[target] += income;
     rowDetails[transaction.id] = {
       accountBalance: source ? balances[source.account] : delta,
       runningTotal: total,
