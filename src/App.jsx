@@ -116,7 +116,8 @@ function QuickTransactionForm({ accounts, categories, transferCategories, prefer
 
 const chartColors = ['#d96b64', '#c07a49', '#c9a64a', '#6e9d68', '#4f9198', '#5f79a8', '#8163a8', '#98658f', '#777b80'];
 const investmentColors = ['#7186a8', '#9a7c63', '#708f82'];
-const assetColors = [...chartColors, ...investmentColors];
+// Past nine entries, colours that are not lookalikes of the first nine.
+const assetColors = [...chartColors, '#dba6c9', '#b9c46a', '#a9c6e6'];
 
 const longPressDuration = 550;
 
@@ -196,23 +197,30 @@ function DesktopFlowLedger({ records, rowDetails, onEdit }) {
   return <div className="desktop-flow-ledger"><div className="desktop-flow-head"><span>日期</span><span>帳戶</span><span>分類</span><span>原因</span><span>支出</span><span>收入</span><span>帳戶餘額</span><span>總額</span></div><div>{records.map(record => <FlowRow record={record} details={rowDetails[record.id]} onEdit={onEdit} variant="ledger" key={record.id} />)}</div></div>;
 }
 
-function AssetTrendChart({ rows, accounts, categoryDefinitions }) {
+function AssetTrendChart({ rows, accounts, categoryDefinitions, items }) {
   const [hovered, setHovered] = useState('');
   const [picked, setPicked] = useState('');
   const months = useMemo(() => assetTrend(rows, accounts, categoryDefinitions), [rows, accounts, categoryDefinitions]);
+  // Same order and colours as the list above, then anything that has since been
+  // emptied but still shows up in an earlier month.
+  const listed = new Set(items.map(item => item.key));
+  const emptied = Object.keys(months[0].parts).filter(key => !listed.has(key) && months.some(month => month.parts[key]));
+  const series = [...items, ...emptied.map(key => ({ key, name: key.slice(key.indexOf(':') + 1) }))].map((item, index) => ({ ...item, color: assetColors[index % assetColors.length] }));
   const at = [hovered, picked].map(date => months.findIndex(month => month.date === date)).find(index => index >= 0) ?? months.length - 1;
   const change = at > 0 ? months[at].value - months[at - 1].value : null;
-  const high = Math.max(...months.map(month => month.value));
-  const low = Math.min(...months.map(month => month.value));
-  const rise = value => high === low ? 50 : (value - low) / (high - low) * 100;
+  const stackOf = (month, sign) => series.map(item => ({ ...item, value: Math.max(0, sign * month.parts[item.key]) })).filter(item => item.value);
+  const heightOf = stack => stack.reduce((sum, item) => sum + item.value, 0);
+  const above = Math.max(1, ...months.map(month => heightOf(stackOf(month, 1))));
+  const below = Math.max(0, ...months.map(month => heightOf(stackOf(month, -1))));
   const nameOf = month => `${month.date.slice(0, 4)} 年 ${Number(month.date.slice(5, 7))} 月`;
-  return <section className="trend trend-assets" aria-labelledby="asset-trend-title">
-    <header><h3 id="asset-trend-title">每月總資產</h3><p><span>{nameOf(months[at])}</span><span><i className="trend-asset"></i>總資產 {plainMoney(months[at].value)}</span>{change !== null && <span>較上月 {change > 0 ? '+' : ''}{plainMoney(change)}</span>}</p></header>
+  const bar = (stack, peak) => stack.map(item => <i key={item.key} style={{ height: `${item.value / peak * 100}%`, backgroundColor: item.color }}></i>);
+  return <section className="trend trend-assets" aria-label="每月總資產">
+    <header><h3>每月總資產</h3><p><span>{nameOf(months[at])}</span><span>總資產 {plainMoney(months[at].value)}</span>{change !== null && <span>較上月 {change > 0 ? '+' : ''}{plainMoney(change)}</span>}</p></header>
     <div className="trend-plot" style={{ '--periods': months.length }} onPointerLeave={() => setHovered('')}>
-      <small>{plainMoney(high)}</small>{high !== low && <small>{plainMoney(low)}</small>}
-      <svg viewBox={`0 0 ${months.length} 100`} preserveAspectRatio="none" aria-hidden="true"><polyline points={months.map((month, index) => `${index + .5},${100 - rise(month.value)}`).join(' ')} /></svg>
-      {months.map((month, index) => <button type="button" key={month.date} aria-current={index === at ? 'date' : undefined} aria-label={`${nameOf(month)}，總資產 ${plainMoney(month.value)}`} onPointerEnter={() => setHovered(month.date)} onFocus={() => setHovered(month.date)} onBlur={() => setHovered('')} onClick={() => setPicked(month.date)}><span className="trend-point"><i style={{ bottom: `${rise(month.value)}%` }}></i></span><span className="trend-tick">{Number(month.date.slice(5, 7))}月</span></button>)}
+      <small>{plainMoney(above)}</small>
+      {months.map((month, index) => <button type="button" key={month.date} aria-current={index === at ? 'date' : undefined} aria-label={`${nameOf(month)}，總資產 ${plainMoney(month.value)}，${series.map(item => `${item.name} ${plainMoney(month.parts[item.key])}`).join('，')}`} onPointerEnter={() => setHovered(month.date)} onFocus={() => setHovered(month.date)} onBlur={() => setHovered('')} onClick={() => setPicked(month.date)}><span className="asset-bar" style={{ gridTemplateRows: `minmax(0, ${above}fr) minmax(0, ${below}fr)` }}><span>{bar(stackOf(month, 1), above)}</span><span>{bar(stackOf(month, -1), below)}</span></span><span className="trend-tick">{Number(month.date.slice(5, 7))}月</span></button>)}
     </div>
+    <ul className="asset-legend">{series.map(item => <li key={item.key}><i style={{ backgroundColor: item.color }}></i><span>{item.name}</span><b className={months[at].parts[item.key] < 0 ? 'negative' : ''}>{plainMoney(months[at].parts[item.key])}</b></li>)}</ul>
   </section>;
 }
 
@@ -271,7 +279,7 @@ function AssetsView({ ledger, accounts, categoryDefinitions, expanded, onToggle,
           {expanded === item.key && <div className="category-details"><FlowRows records={rowsOf(item)} onEdit={onEdit} showHint={false} /></div>}
         </div>)}
     </div>
-    {ledger.rows.length > 0 && <AssetTrendChart rows={ledger.rows} accounts={accounts} categoryDefinitions={categoryDefinitions} />}
+    {ledger.rows.length > 0 && <AssetTrendChart rows={ledger.rows} accounts={accounts} categoryDefinitions={categoryDefinitions} items={items} />}
   </section>;
 }
 
@@ -860,10 +868,11 @@ export default function App() {
   if (!databaseReady) return <main className="database-state"><strong>正在載入本機帳本…</strong><span>IndexedDB 初始化中</span></main>;
   if (databaseError) return <main className="database-state error"><strong>無法開啟帳本</strong><span>{databaseError}</span><button className="primary" onClick={() => location.reload()}>重新載入</button></main>;
 
+  const recentRows = ledger.rows.slice(-30).reverse();
   return <main className={`view-${mobileView}`} style={{ '--home-metric-rows': String(homeMetrics.length) }}>
     {update && <div className="update">已有新版可用。<button onClick={() => applyUpdate()}>立即更新</button></div>}
     <section className="summary"><button className="total-card" onClick={() => setStatsOpen('month')}><span>總計餘額 <i>›</i></span><strong><span className="desktop-value">{plainMoney(ledger.total)}</span><span className="mobile-value">{plainMoney(ledger.total)}</span></strong><small>{homeMetrics.map(id => { const metric = findHomeMetric(id); const value = metric.read(ledger); return <span className={`stat-line ${homeMetricTone(metric, value)}`} key={id}><b>{metric.label}</b><span>{plainMoney(value)}</span></span>; })}</small></button><article className="accounts"><h2>帳戶餘額</h2><div ref={accountRailRef}>{accounts.map(account => <button className={selectedAccount === account ? 'selected' : ''} key={account} onClick={() => { setSelectedAccount(account); setMobileView('add'); }}><span>{account}</span><b className={ledger.balances[account] < 0 ? 'negative' : ''}><span className="desktop-value">{plainMoney(ledger.balances[account])}</span><span className="mobile-value">{plainMoney(ledger.balances[account])}</span></b></button>)}<LedgerTotals ledger={ledger} categoryDefinitions={categoryDefinitions} onOpen={() => setStatsOpen('month')} /></div></article></section>
-    <section className="workspace grid"><QuickTransactionForm accounts={accounts} categories={categories} transferCategories={transferCategories} preferences={preferences} selectedAccount={selectedAccount} onAccountChange={setSelectedAccount} onSave={addTransaction} /><div className="home-trend"><TrendChart rows={ledger.rows} cursorDate={today()} scope="month" categoryDefinitions={categoryDefinitions} onPick={date => { setStatsDate(date); setStatsOpen('month'); }} /></div><section id="transactions" className="recent-flow"><div className="section-heading"><div><h2>近期交易</h2><small>顯示 {Math.min(16, ledger.rows.length)}／共 {ledger.rows.length} 筆</small></div><button onClick={() => setStatsOpen('all')}>查看全部流水</button></div><FlowRows records={ledger.rows.slice(-16).reverse()} onEdit={record => setEditing(record)} /></section></section>
+    <section className="workspace grid"><QuickTransactionForm accounts={accounts} categories={categories} transferCategories={transferCategories} preferences={preferences} selectedAccount={selectedAccount} onAccountChange={setSelectedAccount} onSave={addTransaction} /><div className="home-trend"><TrendChart rows={ledger.rows} cursorDate={today()} scope="month" categoryDefinitions={categoryDefinitions} onPick={date => { setStatsDate(date); setStatsOpen('month'); }} /></div><section id="transactions" className="recent-flow"><div className="section-heading"><div><h2>近期交易</h2><small>顯示 {recentRows.length}／共 {ledger.rows.length} 筆</small></div><button onClick={() => setStatsOpen('all')}>查看全部流水</button></div><FlowRows records={recentRows} onEdit={record => setEditing(record)} /><DesktopFlowLedger records={recentRows} rowDetails={ledger.rowDetails} onEdit={record => setEditing(record)} /></section></section>
     <nav className="mobile-nav" aria-label="手機導覽"><button className={mobileView === 'overview' ? 'active' : ''} onClick={() => setMobileView('overview')}>總覽</button><button className={mobileView === 'add' ? 'active' : ''} onClick={() => setMobileView('add')}>新增</button><button className={mobileView === 'transactions' ? 'active' : ''} onClick={() => setMobileView('transactions')}>交易</button><button className="mobile-settings" onClick={() => setSettingsOpen(true)} aria-label="設定"><GearIcon /><span>設定</span></button></nav>
     {statsOpen && <StatsDialog initialMode={statsOpen} initialDate={statsDate || today()} ledger={ledger} accounts={allAccounts} categoryDefinitions={categoryDefinitions} onClose={() => { setStatsOpen(null); setStatsDate(''); }} onEdit={record => setEditing(record)} onSettings={() => setSettingsOpen(true)} />}{settingsOpen && <SettingsDialog categoryDisplay={preferences.categoryDisplay === 'tiles' ? 'tiles' : 'default'} onCategoryDisplayChange={setCategoryDisplay} catalog={catalog} accountUsage={accountUsage} categoryUsage={categoryUsage} isEmpty={transactions.length === 0} driveConfigured={Boolean(CLIENT_ID)} autoSyncEnabled={Boolean(preferences.autoDriveSync)} syncInterval={preferences.autoDriveSync === false ? 'off' : String(syncIntervalHours)} onSyncIntervalChange={setDriveSyncInterval} backgroundSyncState={backgroundSyncState} onClose={() => setSettingsOpen(false)} onAddAccount={addAccount} onRenameAccount={renameAccount} onHideAccount={id => setAccountHidden(id, true)} onRestoreAccount={id => setAccountHidden(id, false)} onDeleteAccount={deleteAccount} onMoveAccount={(id, direction) => moveCatalogOrder('account', id, direction)} onAddCategory={addCategory} onUpdateCategory={updateCategory} onHideCategory={id => setCategoryHidden(id, true)} onRestoreCategory={id => setCategoryHidden(id, false)} onDeleteCategory={deleteCategory} onMoveCategory={(id, direction) => moveCatalogOrder('category', id, direction)} onBackup={() => downloadJson(backupPayload())} onRestoreFile={restoreLocalBackup} onSync={syncDrive} syncing={syncing} lastSynced={preferences.lastDriveSync} installer={installer} onInstall={installApp} updateReady={update} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} homeMetrics={homeMetrics} onToggleHomeMetric={toggleHomeMetric} onMoveHomeMetric={reorderHomeMetric} />}{editing && <EditDialog record={editing} accounts={accounts} categories={categories} onClose={() => setEditing(null)} onSave={saveEditedTransaction} onDelete={deleteTransaction} />}
     {notice && <div className="toast" onAnimationEnd={() => setNotice('')}>{notice}</div>}

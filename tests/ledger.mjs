@@ -69,12 +69,13 @@ assert.equal(trendOf('2024-02-29', 'day').length, 29);
 assert.deepEqual(trendOf('2026-07-21', 'year').map(item => [item.date, item.expense, item.income]), [['2025-01-01', 50, 0], ['2026-01-01', 140, 1000]]);
 
 // Buying stock moves money, it does not lower total assets.
-assert.deepEqual(assetTrend([
+const assets = assetTrend([
   { ...entry('郵局存款', '薪轉', 0, 1000), date: '2026-05-31' },
   { ...entry('郵局存款', '定期定額', 400, 0), date: '2026-06-01', category: '0050' },
   { ...entry('郵局存款', '午餐', 100, 0), date: '2026-07-02', category: '食' },
-], defaultAccounts, defaultCategoryDefinitions, '2026-07-21'), [
-  { date: '2026-05-01', value: 1000 }, { date: '2026-06-01', value: 1000 }, { date: '2026-07-01', value: 900 },
+], defaultAccounts, defaultCategoryDefinitions, '2026-07-21');
+assert.deepEqual(assets.map(month => [month.date, month.value, month.parts['account:郵局存款'], month.parts['category:0050']]), [
+  ['2026-05-01', 1000, 1000, 0], ['2026-06-01', 1000, 600, 400], ['2026-07-01', 900, 500, 400],
 ]);
 
 console.log('Ledger formula validation passed with privacy-safe synthetic transactions.');

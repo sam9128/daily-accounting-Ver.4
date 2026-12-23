@@ -78,7 +78,7 @@
 .desktop-flow-head { position: sticky; top: 0; z-index: 1; min-height: 38px; background: #151515; color: #858a8e; font-size: 12px; font-weight: 700; letter-spacing: .05em; }
 .desktop-flow-head span, .desktop-flow-record > * { min-width: 0; padding: 0 10px; }
 .desktop-flow-head span:nth-last-child(-n+4) { text-align: right; }
-.desktop-flow-record { width: 100%; min-height: 50px; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--text); text-align: left; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.desktop-flow-record { width: 100%; min-height: 50px; padding: 0; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--text); text-align: left; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .desktop-flow-record:hover, .desktop-flow-record.pressing { background: #ffffff05; }
 .desktop-flow-record.pressing { box-shadow: inset 3px 0 0 #8d969d; }
 .desktop-flow-record > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; font-size: 12px; font-weight: 500; }
@@ -194,14 +194,31 @@
 .trend-day .trend-bars i { width: min(18px, 64%); }
 .trend-day .trend-plot > small + small { top: 50px; }
 
-/* A level, not an amount per month: a line that starts at its own lowest point. */
-.trend-asset { background: var(--accent-line); }
-.trend-assets .trend-plot { padding-top: 6px; }
-.trend-assets .trend-plot > small + small { top: 84px; }
-.trend-assets svg { position: absolute; top: 6px; left: 0; width: 100%; height: 72px; overflow: visible; pointer-events: none; }
-.trend-assets polyline { fill: none; stroke: var(--accent-line); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.trend-point { position: relative; width: 100%; height: 72px; margin-bottom: 20px; }
-.trend-point i { position: absolute; left: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-line); box-shadow: 0 0 0 2px #111; transform: translate(-50%, 50%); }
+/* One stack per month; anything overdrawn hangs below the zero line. */
+.asset-bar { width: min(44px, 68%); height: 110px; display: grid; }
+.asset-bar > span { min-height: 0; display: flex; flex-direction: column-reverse; }
+.asset-bar > span + span { flex-direction: column; border-top: 1px solid #55585b; }
+.asset-bar i { border-top: 1px solid #111; }
+.asset-bar > span:first-child i:last-child { border-top: 0; border-radius: 4px 4px 0 0; }
+.asset-bar > span + span i:last-child { border-radius: 0 0 4px 4px; }
+.asset-legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 20px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 12px; }
+.asset-legend li { min-width: 0; display: flex; align-items: center; gap: 7px; }
+.asset-legend i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.asset-legend span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-legend b { margin-left: auto; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Recent entries use the full table whenever their own panel is wide enough. */
+.recent-flow { container-type: inline-size; }
+.recent-flow .desktop-flow-ledger { display: none; min-width: 0; max-height: calc(100dvh - var(--above) - 70px - max(0px, var(--home-metric-rows, 3) * 23.4px - 68px)); border-top: 0; }
+.recent-flow .desktop-flow-head, .recent-flow .desktop-flow-record { min-width: 0; grid-template-columns: 90px 96px 56px minmax(0, 1fr) 86px 86px 96px 96px; }
+.recent-flow .desktop-flow-head { background: var(--surface); }
+@media (max-width: 900px) {
+  .recent-flow .desktop-flow-ledger { max-height: 520px; }
+}
+@container (min-width: 700px) {
+  .recent-flow .desktop-flow-ledger { display: block; }
+  .recent-flow .flow-edit-hint, .recent-flow .flow-rows, .recent-flow > .empty-state { display: none; }
+}
 
 /* The eight-column table needs more room than a tablet has. */
 @media (max-width: 900px) {

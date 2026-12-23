@@ -134,8 +134,10 @@ export function calculate(transactions, accounts = defaultAccounts, targetDate =
 
 // Account balances plus what is still held in investments, which the ledger
 // books as spending.
-export const totalAssets = (ledger, accounts, categoryDefinitions) => accounts.reduce((sum, account) => sum + ledger.balances[account], 0)
-  - categoryDefinitions.filter(item => item.investment).reduce((sum, item) => sum + ledger.categoryTotals[item.name], 0);
+const assetParts = (ledger, accounts, categoryDefinitions) => Object.fromEntries([
+  ...accounts.map(account => [`account:${account}`, ledger.balances[account]]),
+  ...categoryDefinitions.filter(item => item.investment).map(item => [`category:${item.name}`, 0 - ledger.categoryTotals[item.name]]),
+]);
 
 // Total assets at each month end, from the first entry on. The last point keeps
 // every row so it equals the headline figure.
@@ -145,6 +147,7 @@ export function assetTrend(rows, accounts, categoryDefinitions, today = localTod
   return months.map((date, index) => {
     const next = months[index + 1];
     const ledger = calculate(next ? rows.filter(row => row.date < next) : rows, accounts, date, categoryDefinitions);
-    return { date, value: totalAssets(ledger, accounts, categoryDefinitions) };
+    const parts = assetParts(ledger, accounts, categoryDefinitions);
+    return { date, parts, value: Object.values(parts).reduce((sum, part) => sum + part, 0) };
   });
 }
