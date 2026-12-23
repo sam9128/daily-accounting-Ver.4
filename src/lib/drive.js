@@ -48,7 +48,10 @@ export async function connectDrive(clientId, { interactive = true } = {}) {
         accessTokenExpiresAt = Date.now() + Math.max(0, Number(response.expires_in) || 0) * 1000;
         resolve();
       },
-      error_callback: response => reject(new Error(response?.message || response?.type || 'Google 授權視窗未完成')),
+      error_callback: response => reject(new Error({
+        popup_closed: 'Google 登入視窗已關閉，尚未同步。',
+        popup_failed_to_open: '瀏覽器擋住了 Google 登入視窗，請允許彈出式視窗後再試。',
+      }[response?.type] || 'Google 登入未完成。')),
     });
     client.requestAccessToken({ prompt: interactive ? 'select_account' : '' });
   }).finally(() => { authorizationPromise = null; });

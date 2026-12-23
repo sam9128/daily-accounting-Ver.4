@@ -61,6 +61,7 @@ function QuickTransactionForm({ accounts, categories, transferCategories, prefer
   const [form, setForm] = useState(() => blankForm(preferences, accounts, categories));
   const [transferTo, setTransferTo] = useState('');
   const expenseRef = useRef(null);
+  const savingRef = useRef(false);
   const targets = accounts.filter(account => account !== form.account);
   const target = transferTo === otherUse || targets.includes(transferTo) ? transferTo : '';
   const isTransfer = transferCategories.includes(form.category);
@@ -75,7 +76,10 @@ function QuickTransactionForm({ accounts, categories, transferCategories, prefer
   };
   const submit = async event => {
     event.preventDefault();
-    const saved = await onSave(singleAmount ? { ...form, reason: `轉${target}`, income: form.expense } : form);
+    // A second tap while the first is still being stored would book it twice.
+    if (savingRef.current) return;
+    savingRef.current = true;
+    const saved = await onSave(singleAmount ? { ...form, reason: `轉${target}`, income: form.expense } : form).finally(() => { savingRef.current = false; });
     if (saved) setForm(current => ({ ...blankForm({ ...preferences, lastAccount: current.account, lastCategory: current.category }, accounts, categories), account: current.account, category: current.category }));
   };
   // Enter walks the tail of the form: 原因 hands over to 支出, and either
@@ -318,7 +322,7 @@ function StatsDialog({ initialMode, initialDate, ledger, accounts, categoryDefin
   const periodLedger = useMemo(() => calculate(ledger.rows, accounts, cursorDate, categoryDefinitions), [ledger.rows, accounts, cursorDate, categoryDefinitions]);
   const stats = mode === 'day' ? periodLedger.day : mode === 'year' ? periodLedger.year : periodLedger.month;
   const visible = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase('zh-TW');
+    const normalizedQuery = query.trim().toLocaleLowerCase('zh-TW').replace(/(\d),(?=\d)/g, '$1');
     return ledger.rows.slice().reverse().filter(record => {
       const matchesFilters = (account === 'all' || record.account === account) && (category === 'all' || record.category === category);
       if (!matchesFilters || !normalizedQuery) return matchesFilters;
@@ -380,7 +384,7 @@ function EditDialog({ record, accounts, categories, onClose, onSave, onDelete })
   };
   const accountOptions = [...new Set([...accounts, record.account])];
   const categoryOptions = [...new Set([...categories, record.category])];
-  return <dialog open className="edit-dialog" aria-labelledby="edit-title"><button className="close" onClick={onClose} aria-label="關閉">×</button><h2 id="edit-title">修改流水</h2><form onSubmit={submit}><input name="date" type="date" value={form.date} onChange={change}/><select name="account" value={form.account} onChange={change}>{accountOptions.map(item => <option key={item}>{item}</option>)}</select><select name="category" value={form.category} onChange={change}>{categoryOptions.map(item => <option key={item}>{item}</option>)}</select><input name="reason" value={form.reason} onChange={change} placeholder="原因備註"/><input name="expense" type="number" value={form.expense} onChange={change} placeholder="支出"/><input name="income" type="number" value={form.income} onChange={change} placeholder="收入"/><div className="edit-actions"><button className="danger" type="button" onClick={confirmDelete}>刪除這筆流水</button><button className="primary">儲存修改</button></div></form></dialog>;
+  return <dialog open className="edit-dialog" aria-labelledby="edit-title"><button className="close" onClick={onClose} aria-label="關閉">×</button><h2 id="edit-title">修改流水</h2><form onSubmit={submit}><input name="date" type="date" value={form.date} onChange={change} required/><select name="account" value={form.account} onChange={change}>{accountOptions.map(item => <option key={item}>{item}</option>)}</select><select name="category" value={form.category} onChange={change}>{categoryOptions.map(item => <option key={item}>{item}</option>)}</select><input name="reason" value={form.reason} onChange={change} placeholder="原因備註"/><input name="expense" type="number" value={form.expense} onChange={change} placeholder="支出"/><input name="income" type="number" value={form.income} onChange={change} placeholder="收入"/><div className="edit-actions"><button className="danger" type="button" onClick={confirmDelete}>刪除這筆流水</button><button className="primary">儲存修改</button></div></form></dialog>;
 }
 
 export default function App() {
