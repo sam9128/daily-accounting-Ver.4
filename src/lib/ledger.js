@@ -98,6 +98,7 @@ export function calculate(transactions, accounts = defaultAccounts, targetDate =
   const categoryTotals = Object.fromEntries(categoryDefinitions.map(category => [category.name, 0]));
   const rowDetails = {};
   const accountKeys = new Map(accounts.map(account => [normalized(account), { account }]));
+  const transferTargets = new Map(accounts.map(account => [normalized(`轉${account}`), account]));
   let total = 0;
 
   for (const transaction of rows) {
@@ -108,7 +109,8 @@ export function calculate(transactions, accounts = defaultAccounts, targetDate =
     total += delta;
     if (Object.hasOwn(categoryTotals, transaction.category)) categoryTotals[transaction.category] += delta;
 
-    const target = accounts.find(account => account !== source?.account && isTransferTo(transaction, account));
+    const named = transferTargets.get(normalized(transaction.reason));
+    const target = named === source?.account ? undefined : named;
     if (source) balances[source.account] += target ? -(expense || income) : delta;
     if (target) balances[target] += income;
     rowDetails[transaction.id] = {
@@ -128,4 +130,21 @@ export function calculate(transactions, accounts = defaultAccounts, targetDate =
     month: periodStats(rows, targetDate, 'month', categoryDefinitions),
     year: periodStats(rows, targetDate, 'year', categoryDefinitions)
   };
+}
+
+// Account balances plus what is still held in investments, which the ledger
+// books as spending.
+export const totalAssets = (ledger, accounts, categoryDefinitions) => accounts.reduce((sum, account) => sum + ledger.balances[account], 0)
+  - categoryDefinitions.filter(item => item.investment).reduce((sum, item) => sum + ledger.categoryTotals[item.name], 0);
+
+// Total assets at each month end, from the first entry on. The last point keeps
+// every row so it equals the headline figure.
+export function assetTrend(rows, accounts, categoryDefinitions, today = localToday()) {
+  const first = rows.reduce((earliest, row) => row.date < earliest ? row.date : earliest, today).slice(0, 7);
+  const months = trendDates(rows, today, 'month', today).filter(date => date.slice(0, 7) >= first);
+  return months.map((date, index) => {
+    const next = months[index + 1];
+    const ledger = calculate(next ? rows.filter(row => row.date < next) : rows, accounts, date, categoryDefinitions);
+    return { date, value: totalAssets(ledger, accounts, categoryDefinitions) };
+  });
 }

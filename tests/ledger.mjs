@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calculate, categories, completeTransfer, defaultAccounts, defaultCategoryDefinitions, trend } from '../src/lib/ledger.js';
+import { assetTrend, calculate, categories, completeTransfer, defaultAccounts, defaultCategoryDefinitions, trend } from '../src/lib/ledger.js';
 
 // Public-safe synthetic records cover the formulas without embedding private history.
 const transactions = [
@@ -67,5 +67,14 @@ const days = trendOf('2026-07-03', 'day');
 assert.deepEqual([days.length, days[20].date, days[20].expense, days[20].income], [31, '2026-07-21', 100, 1000]);
 assert.equal(trendOf('2024-02-29', 'day').length, 29);
 assert.deepEqual(trendOf('2026-07-21', 'year').map(item => [item.date, item.expense, item.income]), [['2025-01-01', 50, 0], ['2026-01-01', 140, 1000]]);
+
+// Buying stock moves money, it does not lower total assets.
+assert.deepEqual(assetTrend([
+  { ...entry('郵局存款', '薪轉', 0, 1000), date: '2026-05-31' },
+  { ...entry('郵局存款', '定期定額', 400, 0), date: '2026-06-01', category: '0050' },
+  { ...entry('郵局存款', '午餐', 100, 0), date: '2026-07-02', category: '食' },
+], defaultAccounts, defaultCategoryDefinitions, '2026-07-21'), [
+  { date: '2026-05-01', value: 1000 }, { date: '2026-06-01', value: 1000 }, { date: '2026-07-01', value: 900 },
+]);
 
 console.log('Ledger formula validation passed with privacy-safe synthetic transactions.');

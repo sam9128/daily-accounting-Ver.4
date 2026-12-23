@@ -194,6 +194,15 @@
 .trend-day .trend-bars i { width: min(18px, 64%); }
 .trend-day .trend-plot > small + small { top: 50px; }
 
+/* A level, not an amount per month: a line that starts at its own lowest point. */
+.trend-asset { background: var(--accent-line); }
+.trend-assets .trend-plot { padding-top: 6px; }
+.trend-assets .trend-plot > small + small { top: 84px; }
+.trend-assets svg { position: absolute; top: 6px; left: 0; width: 100%; height: 72px; overflow: visible; pointer-events: none; }
+.trend-assets polyline { fill: none; stroke: var(--accent-line); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.trend-point { position: relative; width: 100%; height: 72px; margin-bottom: 20px; }
+.trend-point i { position: absolute; left: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-line); box-shadow: 0 0 0 2px #111; transform: translate(-50%, 50%); }
+
 /* The eight-column table needs more room than a tablet has. */
 @media (max-width: 900px) {
   .desktop-flow-ledger { display: none; }
