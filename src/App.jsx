@@ -4,7 +4,7 @@ import { all, initializeDatabase, put, putMany, settingsObject } from './lib/db.
 import { alignTransactionsToCatalog, catalogFromBackup, catalogUsage, cleanCatalogName, defaultStatsTag, mergeCatalog, moveCatalogEntry, normalizeCatalog, renameTransactionReferences, sameCatalogName } from './lib/catalog.js';
 import { calculate, defaultAccounts, num } from './lib/ledger.js';
 import { connectDrive, downloadBackup, hasFreshDriveToken, mergeTransactions, prepareDrive, uploadBackup } from './lib/drive.js';
-import { loadPreferences, savePreferences } from './lib/preferences.js';
+import { driveSyncDue as isDriveSyncDue, loadPreferences, savePreferences } from './lib/preferences.js';
 import { findHomeMetric, homeMetricTone, maxHomeMetrics, moveHomeMetric, normalizeHomeMetrics } from './lib/metrics.js';
 import { applyUpdate, checkForUpdate } from './lib/updates.js';
 
@@ -587,9 +587,13 @@ export default function App() {
     return true;
   };
 
+  const syncIntervalHours = Number(preferences.driveSyncHours) || 0;
+  const driveSyncDue = () => isDriveSyncDue(preferences);
+
+
   const addTransaction = async values => {
     if (!num(values.expense) && !num(values.income)) { setNotice('請填入支出或收入。'); return false; }
-    const automaticAuthorization = preferences.autoDriveSync && CLIENT_ID
+    const automaticAuthorization = preferences.autoDriveSync && CLIENT_ID && driveSyncDue()
       ? connectDrive(CLIENT_ID, { interactive: false }).then(() => null, error => error)
       : null;
     const record = { id: crypto.randomUUID(), sequence: Math.max(0, ...transactions.map(item => item.sequence || 0)) + 1, ...values, expense: num(values.expense), income: num(values.income), updatedAt: new Date().toISOString(), revision: 1, deleted: false };
@@ -663,12 +667,13 @@ export default function App() {
     await persistTransactions(aligned);
     await persistCatalog(syncedCatalog);
     await uploadBackup({ schema: 6, catalog: syncedCatalog, accounts: syncedCatalog.accounts.map(item => item.name), categories: syncedCatalog.categories, transactions: aligned, catalogUpdatedAt: syncedCatalog.updatedAt, exportedAt: new Date().toISOString() });
-    const next = { ...loadPreferences(), lastDriveSync: new Date().toISOString(), autoDriveSync: true };
+    const saved = loadPreferences();
+    const next = { ...saved, lastDriveSync: new Date().toISOString(), autoDriveSync: saved.autoDriveSync ?? true };
     setPreferences(next); savePreferences(next);
     return { remote, merged };
   };
-  const attemptBackgroundDriveSync = async () => {
-    if (!CLIENT_ID || !preferences.autoDriveSync) return false;
+  const attemptBackgroundDriveSync = async ({ interactive = false } = {}) => {
+    if (!CLIENT_ID || !preferences.autoDriveSync || !driveSyncDue()) return false;
     if (!navigator.onLine) {
       setBackgroundSyncState('offline');
       return false;
@@ -678,8 +683,11 @@ export default function App() {
     try {
       await prepareDrive();
       if (!hasFreshDriveToken()) {
-        setBackgroundSyncState('waiting-auth');
-        return false;
+        if (!interactive) {
+          setBackgroundSyncState('waiting-auth');
+          return false;
+        }
+        await connectDrive(CLIENT_ID, { interactive: true });
       }
       setBackgroundSyncState('syncing');
       setSyncing(true);
@@ -701,7 +709,7 @@ export default function App() {
   useEffect(() => {
     if (!databaseReady || backgroundLoadAttemptedRef.current) return;
     backgroundLoadAttemptedRef.current = true;
-    void attemptBackgroundDriveSync();
+    void attemptBackgroundDriveSync({ interactive: true });
   }, [databaseReady]);
 
   useEffect(() => {
@@ -716,6 +724,12 @@ export default function App() {
       document.removeEventListener('visibilitychange', retryWhenAvailable);
     };
   }, [databaseReady, preferences.autoDriveSync, transactions, catalog.updatedAt]);
+
+  const setDriveSyncInterval = value => {
+    const nextPreferences = { ...preferences, autoDriveSync: value !== 'off', driveSyncHours: Number(value) || 0 };
+    setPreferences(nextPreferences);
+    savePreferences(nextPreferences);
+  };
 
   const setCategoryDisplay = categoryDisplay => {
     const nextPreferences = { ...preferences, categoryDisplay };
@@ -793,7 +807,7 @@ export default function App() {
     <section className="summary"><button className="total-card" onClick={() => setStatsOpen(true)}><span>總計餘額 <i>›</i></span><strong><span className="desktop-value">{plainMoney(ledger.total)}</span><span className="mobile-value">{plainMoney(ledger.total)}</span></strong><small>{homeMetrics.map(id => { const metric = findHomeMetric(id); const value = metric.read(ledger); return <span className={`stat-line ${homeMetricTone(metric, value)}`} key={id}><b>{metric.label}</b><span>{plainMoney(value)}</span></span>; })}</small></button><article className="accounts"><h2>帳戶餘額</h2><div ref={accountRailRef}>{accounts.map(account => <button className={selectedAccount === account ? 'selected' : ''} key={account} onClick={() => { setSelectedAccount(account); setMobileView('add'); }}><span>{account}</span><b className={ledger.balances[account] < 0 ? 'negative' : ''}><span className="desktop-value">{plainMoney(ledger.balances[account])}</span><span className="mobile-value">{plainMoney(ledger.balances[account])}</span></b></button>)}<LedgerTotals ledger={ledger} categoryDefinitions={categoryDefinitions} onOpen={() => setStatsOpen(true)} /></div></article></section>
     <section className="workspace grid"><QuickTransactionForm accounts={accounts} categories={categories} preferences={preferences} selectedAccount={selectedAccount} onAccountChange={setSelectedAccount} onSave={addTransaction} /><section id="transactions" className="recent-flow"><div className="section-heading"><div><h2>近期交易</h2><small>顯示 {Math.min(16, ledger.rows.length)}／共 {ledger.rows.length} 筆</small></div><button onClick={() => setStatsOpen(true)}>查看全部流水</button></div><FlowRows records={ledger.rows.slice(-16).reverse()} onEdit={record => setEditing(record)} /></section></section>
     <nav className="mobile-nav" aria-label="手機導覽"><button className={mobileView === 'overview' ? 'active' : ''} onClick={() => setMobileView('overview')}>總覽</button><button className={mobileView === 'add' ? 'active' : ''} onClick={() => setMobileView('add')}>新增</button><button className={mobileView === 'transactions' ? 'active' : ''} onClick={() => setMobileView('transactions')}>交易</button><button className="mobile-settings" onClick={() => setSettingsOpen(true)} aria-label="設定"><GearIcon /><span>設定</span></button></nav>
-    {statsOpen && <StatsDialog ledger={ledger} accounts={allAccounts} categoryDefinitions={categoryDefinitions} onClose={() => setStatsOpen(false)} onEdit={record => setEditing(record)} onSettings={() => setSettingsOpen(true)} />}{settingsOpen && <SettingsDialog categoryDisplay={preferences.categoryDisplay === 'tiles' ? 'tiles' : 'default'} onCategoryDisplayChange={setCategoryDisplay} catalog={catalog} accountUsage={accountUsage} categoryUsage={categoryUsage} isEmpty={transactions.length === 0} driveConfigured={Boolean(CLIENT_ID)} autoSyncEnabled={Boolean(preferences.autoDriveSync)} backgroundSyncState={backgroundSyncState} onClose={() => setSettingsOpen(false)} onAddAccount={addAccount} onRenameAccount={renameAccount} onHideAccount={id => setAccountHidden(id, true)} onRestoreAccount={id => setAccountHidden(id, false)} onDeleteAccount={deleteAccount} onMoveAccount={(id, direction) => moveCatalogOrder('account', id, direction)} onAddCategory={addCategory} onUpdateCategory={updateCategory} onHideCategory={id => setCategoryHidden(id, true)} onRestoreCategory={id => setCategoryHidden(id, false)} onDeleteCategory={deleteCategory} onMoveCategory={(id, direction) => moveCatalogOrder('category', id, direction)} onBackup={() => downloadJson(backupPayload())} onRestoreFile={restoreLocalBackup} onSync={syncDrive} syncing={syncing} lastSynced={preferences.lastDriveSync} installer={installer} onInstall={installApp} updateReady={update} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} homeMetrics={homeMetrics} onToggleHomeMetric={toggleHomeMetric} onMoveHomeMetric={reorderHomeMetric} />}{editing && <EditDialog record={editing} accounts={accounts} categories={categories} onClose={() => setEditing(null)} onSave={saveEditedTransaction} onDelete={deleteTransaction} />}
+    {statsOpen && <StatsDialog ledger={ledger} accounts={allAccounts} categoryDefinitions={categoryDefinitions} onClose={() => setStatsOpen(false)} onEdit={record => setEditing(record)} onSettings={() => setSettingsOpen(true)} />}{settingsOpen && <SettingsDialog categoryDisplay={preferences.categoryDisplay === 'tiles' ? 'tiles' : 'default'} onCategoryDisplayChange={setCategoryDisplay} catalog={catalog} accountUsage={accountUsage} categoryUsage={categoryUsage} isEmpty={transactions.length === 0} driveConfigured={Boolean(CLIENT_ID)} autoSyncEnabled={Boolean(preferences.autoDriveSync)} syncInterval={preferences.autoDriveSync === false ? 'off' : String(syncIntervalHours)} onSyncIntervalChange={setDriveSyncInterval} backgroundSyncState={backgroundSyncState} onClose={() => setSettingsOpen(false)} onAddAccount={addAccount} onRenameAccount={renameAccount} onHideAccount={id => setAccountHidden(id, true)} onRestoreAccount={id => setAccountHidden(id, false)} onDeleteAccount={deleteAccount} onMoveAccount={(id, direction) => moveCatalogOrder('account', id, direction)} onAddCategory={addCategory} onUpdateCategory={updateCategory} onHideCategory={id => setCategoryHidden(id, true)} onRestoreCategory={id => setCategoryHidden(id, false)} onDeleteCategory={deleteCategory} onMoveCategory={(id, direction) => moveCatalogOrder('category', id, direction)} onBackup={() => downloadJson(backupPayload())} onRestoreFile={restoreLocalBackup} onSync={syncDrive} syncing={syncing} lastSynced={preferences.lastDriveSync} installer={installer} onInstall={installApp} updateReady={update} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} homeMetrics={homeMetrics} onToggleHomeMetric={toggleHomeMetric} onMoveHomeMetric={reorderHomeMetric} />}{editing && <EditDialog record={editing} accounts={accounts} categories={categories} onClose={() => setEditing(null)} onSave={saveEditedTransaction} onDelete={deleteTransaction} />}
     {notice && <div className="toast" onAnimationEnd={() => setNotice('')}>{notice}</div>}
   </main>;
 }
