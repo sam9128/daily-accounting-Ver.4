@@ -273,7 +273,7 @@
 
   dialog { padding: 22px 18px; }
 
-  .stats-dialog { padding: 0 14px; }
+  .stats-dialog { --side: 14px; }
   .stats-header {
     height: 62px;
     grid-template-columns: 36px minmax(0, 1fr) 42px;
@@ -307,7 +307,7 @@
   }
   .investment-stats { grid-column: auto; margin-top: 14px; }
   .stats-overview { display: block; }
-  .trend-day .trend-plot button:not(:nth-of-type(5n)):not(:nth-of-type(1)) .trend-tick { visibility: hidden; }
+  .trend-rail { scrollbar-width: none; }
   .donut { width: min(250px, 66vw); margin: 0 auto 20px; }
   .donut strong { font-size: 30px; }
   .stat-summaries { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 22px; }
@@ -320,7 +320,7 @@
   .flow-query-summary,
   .desktop-flow-ledger,
   .desktop-flow-hint { display: none; }
-  .mobile-flow-records { display: block; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .mobile-flow-records { display: block; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
   .logs .flow-row { grid-template-columns: minmax(0, 1fr) 110px; }
   .flow-row { min-height: 82px; padding: 12px 3px; }
   .flow-amounts small { grid-template-columns: 28px 1fr; font-size: 12px; }
@@ -331,7 +331,7 @@
   .settings-shell { grid-template-rows: 66px 50px minmax(0, 1fr); }
   .settings-header { padding: 0 16px; }
   .settings-title > .gear-icon { width: 22px; height: 22px; }
-  .settings-tabs { padding: 7px 14px; }
+  .settings-tabs { --pad: 14px; padding: 7px 14px; }
   .settings-section { gap: 12px; padding: 18px 14px 20px; }
   .catalog-add { grid-template-columns: minmax(0, 1fr) 82px; padding: 12px; }
   .catalog-add > label:first-child { grid-column: 1 / -1; }
@@ -357,7 +357,7 @@
   html.keyboard-open .catalog-edit-panel {
     max-height: calc(var(--visual-height, 100dvh) - 16px);
     overflow-y: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior-y: contain;
   }
   .settings-card { grid-template-columns: 1fr; padding: 16px; }
   .settings-card > button, .settings-card > .primary { width: 100%; }

@@ -61,12 +61,12 @@ const trendOf = (date, scope) => trend(transactions, date, scope, defaultCategor
 const months = trendOf('2026-07-21', 'month');
 assert.deepEqual([months.length, months[0].date, months[11].date], [12, '2025-08-01', '2026-07-01']);
 assert.deepEqual([months[4].expense, months[10].expense, months[11].expense, months[11].income], [50, 40, 100, 1000]);
-assert.equal(trendOf('2026-03-05', 'month')[11].date, '2026-07-01', 'Recent months keep the bars in place.');
-assert.equal(trendOf('2024-02-29', 'month')[11].date, '2024-02-01');
+assert.deepEqual([trendOf('2024-02-29', 'month')[0].date, trendOf('2027-01-05', 'month').at(-1).date], ['2024-02-01', '2027-01-01'], 'The strip always reaches the target.');
 const days = trendOf('2026-07-03', 'day');
-assert.deepEqual([days.length, days[20].date, days[20].expense, days[20].income], [31, '2026-07-21', 100, 1000]);
-assert.equal(trendOf('2024-02-29', 'day').length, 29);
+assert.deepEqual([days[0].date, days.length], ['2025-12-31', 203], 'Days run from the first entry to today.');
+assert.deepEqual(days.at(-1), { date: '2026-07-21', expense: 100, income: 1000 });
 assert.deepEqual(trendOf('2026-07-21', 'year').map(item => [item.date, item.expense, item.income]), [['2025-01-01', 50, 0], ['2026-01-01', 140, 1000]]);
+assert.equal(trend([{ ...transactions[0], date: '0202-01-01' }], '2026-07-21', 'day', defaultCategoryDefinitions, '2026-07-21').length, 7320);
 
 // Buying stock moves money, it does not lower total assets.
 const assets = assetTrend([

@@ -66,28 +66,47 @@ function periodStats(rows, targetDate, scope, categoryDefinitions) {
   return { values, total, save, diff: total + save, investments, transferTotal, expenseTotal };
 }
 
-const isoDate = (year, month, day) => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+const isoDate = (year, month, day) => `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
-// Day: every day of the target month. Month and year: up to twelve periods that
-// stay put while the target is recent, and otherwise end with the target.
-function trendDates(rows, targetDate, scope, today) {
-  const target = dateParts(targetDate);
-  if (scope === 'day') return Array.from({ length: new Date(target.year, target.month, 0).getDate() }, (_, index) => isoDate(target.year, target.month, index + 1));
-  const periodOf = date => scope === 'year' ? date.year : date.year * 12 + date.month - 1;
-  const at = periodOf(target);
-  const now = periodOf(dateParts(today));
-  const end = at <= now && at > now - 12 ? now : at;
-  const periods = Array.from({ length: 12 }, (_, index) => end - 11 + index);
-  if (scope === 'month') return periods.map(period => isoDate(Math.floor(period / 12), period % 12 + 1, 1));
-  const firstYear = rows.reduce((first, row) => Math.min(first, dateParts(row.date).year), at);
-  return periods.filter(year => year >= firstYear).map(year => isoDate(year, 1, 1));
+const periodStart = {
+  day: ({ year, month, day }) => isoDate(year, month, day),
+  month: ({ year, month }) => isoDate(year, month, 1),
+  year: ({ year }) => isoDate(year, 1, 1),
+};
+const stepBy = (date, scope, amount) => {
+  const { year, month, day } = dateParts(date);
+  const moved = scope === 'day' ? new Date(year, month - 1, day + amount) : scope === 'month' ? new Date(year, month - 1 + amount, 1) : new Date(year + amount, 0, 1);
+  return isoDate(moved.getFullYear(), moved.getMonth() + 1, moved.getDate());
+};
+
+// Every period from the first entry to today, stretched to include the target
+// and to fill the chart. shortcut: a mistyped ancient year would ask for
+// endless periods, so they stop here; raise it for a longer book.
+const trendMinimum = { day: 31, month: 12, year: 1 };
+const trendMaximum = { day: 7320, month: 600, year: 100 };
+function trendDates(rows, targetDate, scope, today, minimum = trendMinimum[scope]) {
+  const startOf = date => periodStart[scope](dateParts(date));
+  const dates = rows.map(row => startOf(row.date));
+  const end = [startOf(targetDate), startOf(today)].sort().at(-1);
+  const start = [startOf(targetDate), stepBy(end, scope, 1 - minimum), ...dates].reduce((earliest, date) => date < earliest ? date : earliest);
+  const periods = [];
+  for (let date = end; date >= start && periods.length < trendMaximum[scope]; date = stepBy(date, scope, -1)) periods.push(date);
+  return periods.reverse();
 }
 
 export function trend(rows, targetDate, scope, categoryDefinitions, today = localToday()) {
-  return trendDates(rows, targetDate, scope, today).map(date => {
-    const stats = periodStats(rows, date, scope, categoryDefinitions);
-    return { date, expense: stats.total ? -stats.total : 0, income: stats.save };
-  });
+  const definitions = new Map(categoryDefinitions.map(item => [item.name, item]));
+  const totals = new Map();
+  for (const row of rows) {
+    const definition = definitions.get(row.category);
+    if (!definition || definition.investment || definition.systemRole === 'transfer') continue;
+    const date = periodStart[scope](dateParts(row.date));
+    const total = totals.get(date) || { expense: 0, income: 0 };
+    if (definition.systemRole === 'saving') total.income += num(row.income) - num(row.expense);
+    else total.expense += num(row.expense) - num(row.income);
+    totals.set(date, total);
+  }
+  return trendDates(rows, targetDate, scope, today).map(date => ({ date, expense: 0, income: 0, ...totals.get(date) }));
 }
 
 export function calculate(transactions, accounts = defaultAccounts, targetDate = localToday(), categoryDefinitions = defaultCategoryDefinitions) {
@@ -139,15 +158,19 @@ const assetParts = (ledger, accounts, categoryDefinitions) => Object.fromEntries
   ...categoryDefinitions.filter(item => item.investment).map(item => [`category:${item.name}`, 0 - ledger.categoryTotals[item.name]]),
 ]);
 
-// Total assets at each month end, from the first entry on. The last point keeps
-// every row so it equals the headline figure.
+// Total assets at each month end, from the first entry on. Later entries count
+// towards the last month so it equals the headline figure.
 export function assetTrend(rows, accounts, categoryDefinitions, today = localToday()) {
-  const first = rows.reduce((earliest, row) => row.date < earliest ? row.date : earliest, today).slice(0, 7);
-  const months = trendDates(rows, today, 'month', today).filter(date => date.slice(0, 7) >= first);
-  return months.map((date, index) => {
-    const next = months[index + 1];
-    const ledger = calculate(next ? rows.filter(row => row.date < next) : rows, accounts, date, categoryDefinitions);
-    const parts = assetParts(ledger, accounts, categoryDefinitions);
-    return { date, parts, value: Object.values(parts).reduce((sum, part) => sum + part, 0) };
+  const months = trendDates(rows, today, 'month', today, 1);
+  const byMonth = new Map(months.map(date => [date, []]));
+  for (const row of rows) {
+    const date = periodStart.month(dateParts(row.date));
+    byMonth.get(date > months.at(-1) ? months.at(-1) : date < months[0] ? months[0] : date).push(row);
+  }
+  const parts = {};
+  return months.map(date => {
+    const change = assetParts(calculate(byMonth.get(date), accounts, date, categoryDefinitions), accounts, categoryDefinitions);
+    for (const [key, value] of Object.entries(change)) parts[key] = (parts[key] || 0) + value;
+    return { date, parts: { ...parts }, value: Object.values(parts).reduce((sum, part) => sum + part, 0) };
   });
 }

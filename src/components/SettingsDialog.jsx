@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import SwipePages from './SwipePages.jsx';
 import { findHomeMetric, homeMetricDefinitions, maxHomeMetrics } from '../lib/metrics.js';
 import { defaultStatsTag } from '../lib/catalog.js';
 
@@ -162,12 +163,12 @@ function SyncSection({ isEmpty, driveConfigured, autoSyncEnabled, syncInterval, 
 }
 
 export default function SettingsDialog(props) {
-  const [section, setSection] = useState(props.isEmpty ? 'sync' : 'accounts');
   const [editor, setEditor] = useState(null);
   const [draft, setDraft] = useState('');
   const [investmentDraft, setInvestmentDraft] = useState(false);
   const [statsTagDraft, setStatsTagDraft] = useState(defaultStatsTag);
-  const sections = [['home', '首頁'], ['accounts', '帳戶'], ['categories', '分類'], ['sync', '資料']];
+  const sections = ['首頁', '帳戶', '分類', '資料'];
+  const [page, setPage] = useState(props.isEmpty ? 3 : 1);
   const beginEdit = (type, item) => { setEditor({ type, item }); setDraft(item.name); setInvestmentDraft(Boolean(item.investment)); setStatsTagDraft(item.statsTag || defaultStatsTag); };
   const closeEditor = () => setEditor(null);
   const saveEditor = async event => {
@@ -177,6 +178,11 @@ export default function SettingsDialog(props) {
       : await props.onUpdateCategory(editor.item.id, draft, investmentDraft, statsTagDraft);
     if (saved) closeEditor();
   };
+  // The back gesture has to be able to close the editor before the settings.
+  useEffect(() => {
+    props.onEditorChange(editor ? () => closeEditor : null);
+    return () => props.onEditorChange(null);
+  }, [editor]);
   useEffect(() => {
     if (!editor) return undefined;
     const closeOnEscape = event => { if (event.key === 'Escape') closeEditor(); };
@@ -186,19 +192,19 @@ export default function SettingsDialog(props) {
   return <dialog open className="settings-dialog" aria-labelledby="settings-title">
     <div className="settings-shell" inert={editor ? true : undefined}>
       <header className="settings-header"><div className="settings-title"><GearIcon /><div><h2 id="settings-title">設定</h2><small>帳本結構與私密同步</small></div></div><button className="settings-close" onClick={props.onClose} aria-label="關閉">×</button></header>
-      <nav className="settings-tabs" aria-label="設定分類">{sections.map(([value, label]) => <button className={section === value ? 'active' : ''} key={value} onClick={() => { closeEditor(); setSection(value); }}>{label}</button>)}</nav>
-      <div className="settings-body">
-        {section === 'home' && <HomeSection metrics={props.homeMetrics} onToggle={props.onToggleHomeMetric} onMove={props.onMoveHomeMetric} />}
-        {section === 'accounts' && <CatalogSection type="account" items={props.catalog.accounts} usage={props.accountUsage} onAdd={props.onAddAccount} onEdit={beginEdit} onHide={props.onHideAccount} onRestore={props.onRestoreAccount} onDelete={props.onDeleteAccount} onMove={props.onMoveAccount} />}
-        {section === 'categories' && <><article className="settings-card category-display-setting">
+      <nav className="settings-tabs" aria-label="設定分類">{sections.map((label, index) => <button className={page === index ? 'active' : ''} key={label} onClick={() => setPage(index)}>{label}</button>)}</nav>
+      <div className="settings-body"><SwipePages index={page} onIndexChange={setPage} pages={[
+        <HomeSection key="home" metrics={props.homeMetrics} onToggle={props.onToggleHomeMetric} onMove={props.onMoveHomeMetric} />,
+        <CatalogSection key="accounts" type="account" items={props.catalog.accounts} usage={props.accountUsage} onAdd={props.onAddAccount} onEdit={beginEdit} onHide={props.onHideAccount} onRestore={props.onRestoreAccount} onDelete={props.onDeleteAccount} onMove={props.onMoveAccount} />,
+        <Fragment key="categories"><article className="settings-card category-display-setting">
           <div><strong>分類項目顯示方式</strong><small>選擇新增交易時的分類樣式，方塊列可左右滑動。</small></div>
           <div className="category-display-options" role="group" aria-label="分類項目顯示方式">
             <button type="button" aria-pressed={props.categoryDisplay === 'default'} onClick={() => props.onCategoryDisplayChange('default')}>原本樣式</button>
             <button type="button" aria-pressed={props.categoryDisplay === 'tiles'} onClick={() => props.onCategoryDisplayChange('tiles')}>方塊列</button>
           </div>
-        </article><CatalogSection type="category" items={props.catalog.categories} usage={props.categoryUsage} onAdd={props.onAddCategory} onEdit={beginEdit} onHide={props.onHideCategory} onRestore={props.onRestoreCategory} onDelete={props.onDeleteCategory} onMove={props.onMoveCategory} /></>}
-        {section === 'sync' && <SyncSection {...props} />}
-      </div>
+        </article><CatalogSection type="category" items={props.catalog.categories} usage={props.categoryUsage} onAdd={props.onAddCategory} onEdit={beginEdit} onHide={props.onHideCategory} onRestore={props.onRestoreCategory} onDelete={props.onDeleteCategory} onMove={props.onMoveCategory} /></Fragment>,
+        <SyncSection key="sync" {...props} />,
+      ]} /></div>
     </div>
     {editor && <CatalogEditor editor={editor} draft={draft} investment={investmentDraft} statsTag={statsTagDraft} onDraftChange={setDraft} onInvestmentChange={setInvestmentDraft} onStatsTagChange={setStatsTagDraft} onCancel={closeEditor} onSave={saveEditor} />}
   </dialog>;

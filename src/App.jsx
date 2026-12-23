@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import SettingsDialog, { GearIcon } from './components/SettingsDialog.jsx';
+import SwipePages from './components/SwipePages.jsx';
+import useTimeline from './components/useTimeline.js';
 import { all, initializeDatabase, put, putMany, settingsObject } from './lib/db.js';
 import { alignTransactionsToCatalog, catalogFromBackup, catalogUsage, cleanCatalogName, defaultStatsTag, mergeCatalog, moveCatalogEntry, normalizeCatalog, renameTransactionReferences, sameCatalogName } from './lib/catalog.js';
 import { assetTrend, calculate, completeTransfer, defaultAccounts, isTransferTo, num, trend } from './lib/ledger.js';
@@ -205,6 +207,8 @@ function AssetTrendChart({ rows, accounts, categoryDefinitions, items }) {
   const [hovered, setHovered] = useState('');
   const [picked, setPicked] = useState('');
   const months = useMemo(() => assetTrend(rows, accounts, categoryDefinitions), [rows, accounts, categoryDefinitions]);
+  const dates = useMemo(() => months.map(month => month.date), [months]);
+  const { column, shown, drawn, railProps } = useTimeline(dates, picked || dates.at(-1), trendScopes.month.columns);
   // Same order and colours as the list above, then anything that has since been
   // emptied but still shows up in an earlier month.
   const listed = new Set(items.map(item => item.key));
@@ -214,21 +218,24 @@ function AssetTrendChart({ rows, accounts, categoryDefinitions, items }) {
   const change = at > 0 ? months[at].value - months[at - 1].value : null;
   const stackOf = (month, sign) => series.map(item => ({ ...item, value: Math.max(0, sign * month.parts[item.key]) })).filter(item => item.value);
   const heightOf = stack => stack.reduce((sum, item) => sum + item.value, 0);
-  const above = Math.max(1, ...months.map(month => heightOf(stackOf(month, 1))));
-  const below = Math.max(0, ...months.map(month => heightOf(stackOf(month, -1))));
+  // Scaled to the months on screen.
+  const onScreen = months.slice(...shown);
+  const above = Math.max(1, ...onScreen.map(month => heightOf(stackOf(month, 1))));
+  const below = Math.max(0, ...onScreen.map(month => heightOf(stackOf(month, -1))));
   const nameOf = month => `${month.date.slice(0, 4)} 年 ${Number(month.date.slice(5, 7))} 月`;
-  const bar = (stack, peak) => stack.map(item => <i key={item.key} style={{ height: `${item.value / peak * 100}%`, backgroundColor: item.color }}></i>);
+  const bar = (stack, peak) => stack.map(item => <i key={item.key} style={{ height: `${item.value / Math.max(peak, heightOf(stack), 1) * 100}%`, backgroundColor: item.color }}></i>);
   return <section className="trend trend-assets" aria-label="每月總資產">
-    <header><h3>每月總資產</h3><p><span>{nameOf(months[at])}</span><span>總資產 {plainMoney(months[at].value)}</span>{change !== null && <span>較上月 {change > 0 ? '+' : ''}{plainMoney(change)}</span>}</p></header>
-    <div className="trend-plot" style={{ '--periods': months.length }} onPointerLeave={() => setHovered('')}>
+    <header><h3>每月總資產 <small>{spanOf(months, shown, 7)}</small></h3><p><span>{nameOf(months[at])}</span><span>總資產 {plainMoney(months[at].value)}</span>{change !== null && <span>較上月 {change > 0 ? '+' : ''}{plainMoney(change)}</span>}</p></header>
+    <div className="trend-plot" onPointerLeave={() => setHovered('')}>
       <small>{plainMoney(above)}</small>
-      {months.map((month, index) => <button type="button" key={month.date} aria-current={index === at ? 'date' : undefined} aria-label={`${nameOf(month)}，總資產 ${plainMoney(month.value)}，${series.map(item => `${item.name} ${plainMoney(month.parts[item.key])}`).join('，')}`} onPointerEnter={() => setHovered(month.date)} onFocus={() => setHovered(month.date)} onBlur={() => setHovered('')} onClick={() => setPicked(month.date)}><span className="asset-bar" style={{ gridTemplateRows: `minmax(0, ${above}fr) minmax(0, ${below}fr)` }}><span>{bar(stackOf(month, 1), above)}</span><span>{bar(stackOf(month, -1), below)}</span></span><span className="trend-tick">{Number(month.date.slice(5, 7))}月</span></button>)}
+      <div {...railProps}><div className="trend-track" style={{ width: months.length * column }}>{months.slice(...drawn).map((month, index) => <button type="button" key={month.date} style={{ width: column, left: (drawn[0] + index) * column }} aria-current={drawn[0] + index === at ? 'date' : undefined} aria-label={`${nameOf(month)}，總資產 ${plainMoney(month.value)}，${series.map(item => `${item.name} ${plainMoney(month.parts[item.key])}`).join('，')}`} onPointerEnter={() => setHovered(month.date)} onFocus={() => setHovered(month.date)} onBlur={() => setHovered('')} onClick={() => setPicked(month.date)}><span className="asset-bar" style={{ gridTemplateRows: `minmax(0, ${above}fr) minmax(0, ${below}fr)` }}><span>{bar(stackOf(month, 1), above)}</span><span>{bar(stackOf(month, -1), below)}</span></span><span className="trend-tick">{Number(month.date.slice(5, 7))}月</span></button>)}</div></div>
     </div>
     <ul className="asset-legend">{series.map(item => <li key={item.key}><i style={{ backgroundColor: item.color }}></i><span>{item.name}</span><b className={months[at].parts[item.key] < 0 ? 'negative' : ''}>{plainMoney(months[at].parts[item.key])}</b></li>)}</ul>
   </section>;
 }
 
-function AssetsView({ ledger, accounts, categoryDefinitions, expanded, onToggle, onEdit }) {
+const AssetsView = memo(function AssetsView({ ledger, accounts, categoryDefinitions, onEdit }) {
+  const [expanded, setExpanded] = useState('');
   const items = useMemo(() => {
     const fromAccounts = accounts
       .map(name => ({ key: `account:${name}`, name, label: '帳戶', value: ledger.balances[name] || 0 }))
@@ -274,7 +281,7 @@ function AssetsView({ ledger, accounts, categoryDefinitions, expanded, onToggle,
       {items.length === 0
         ? <div className="empty-state">目前沒有可統計的資產。</div>
         : items.map(item => <div className="stat-entry" key={item.key}>
-          <button className="stat-row asset-row" aria-expanded={expanded === item.key} onClick={() => onToggle(item.key)}>
+          <button className="stat-row asset-row" aria-expanded={expanded === item.key} onClick={() => setExpanded(current => current === item.key ? '' : item.key)}>
             <i style={{ backgroundColor: colorOf(item.key) }}></i>
             <span>{item.name}</span>
             <b className={item.value < 0 ? 'negative' : ''}>{plainMoney(item.value)}</b>
@@ -285,42 +292,96 @@ function AssetsView({ ledger, accounts, categoryDefinitions, expanded, onToggle,
     </div>
     {ledger.rows.length > 0 && <AssetTrendChart rows={ledger.rows} accounts={accounts} categoryDefinitions={categoryDefinitions} items={items} />}
   </section>;
-}
+});
+
+const spanOf = (periods, [from, to], key) => [...new Set([periods[from], periods[to - 1]].map(period => period.date.slice(0, key).replaceAll('-', '/')))].join(' – ');
 
 // Pay day dwarfs a day's spending, so days get one scale per series.
 const trendScopes = {
-  day: { title: '每日收支', key: 10, groups: [['expense'], ['income']], name: (year, month, day) => `${year} 年 ${month} 月 ${day} 日`, tick: (year, month, day) => day },
-  month: { title: '每月收支', key: 7, groups: [['expense', 'income']], name: (year, month) => `${year} 年 ${month} 月`, tick: (year, month) => `${month}月` },
-  year: { title: '每年收支', key: 4, groups: [['expense', 'income']], name: year => `${year} 年`, tick: year => year },
+  day: { title: '每日收支', columns: width => Math.max(10, Math.min(31, Math.floor(width / 26))), key: 10, groups: [['expense'], ['income']], name: (year, month, day) => `${year} 年 ${month} 月 ${day} 日`, tick: (year, month, day) => day === 1 ? `${month}/1` : day },
+  month: { title: '每月收支', columns: () => 12, key: 7, groups: [['expense', 'income']], name: (year, month) => `${year} 年 ${month} 月`, tick: (year, month) => `${month}月` },
+  year: { title: '每年收支', columns: () => 12, key: 4, groups: [['expense', 'income']], name: year => `${year} 年`, tick: year => year },
 };
 
 function TrendChart({ rows, cursorDate, scope, categoryDefinitions, onPick }) {
   const [hovered, setHovered] = useState('');
-  const { title, key, groups, name, tick } = trendScopes[scope];
+  const { title, key, groups, name, tick, columns } = trendScopes[scope];
   const periods = useMemo(() => trend(rows, cursorDate, scope, categoryDefinitions), [rows, cursorDate, scope, categoryDefinitions]);
-  const isCurrent = period => period.date.slice(0, key) === cursorDate.slice(0, key);
-  const shown = periods.find(period => period.date === hovered) || periods.find(isCurrent);
+  const dates = useMemo(() => periods.map(period => period.date), [periods]);
+  const current = periods.find(period => period.date.slice(0, key) === cursorDate.slice(0, key));
+  const { column, shown, drawn, railProps } = useTimeline(dates, current.date, columns);
+  const read = periods.find(period => period.date === hovered) || current;
   const label = (format, period) => format(...period.date.split('-').map(Number));
-  const peaks = groups.map(series => Math.max(1, ...periods.flatMap(period => series.map(item => period[item]))));
+  // Scaled to what is on screen, so one odd month does not flatten the others.
+  const onScreen = periods.slice(...shown);
+  const peaks = groups.map(series => Math.max(1, ...onScreen.flatMap(period => series.map(item => period[item]))));
   return <section className={`trend trend-${scope}`} aria-label={title}>
-    <header><h3>{title}</h3><p><span>{label(name, shown)}</span><span><i className="trend-expense"></i>支出 {plainMoney(shown.expense)}</span><span><i className="trend-income"></i>收入 {plainMoney(shown.income)}</span></p></header>
-    <div className="trend-plot" style={{ '--periods': periods.length }} onPointerLeave={() => setHovered('')}>{peaks.map((peak, index) => <small key={index}>{plainMoney(peak)}</small>)}{periods.map(period => <button type="button" key={period.date} aria-current={isCurrent(period) ? 'date' : undefined} aria-label={`${label(name, period)}，支出 ${plainMoney(period.expense)}，收入 ${plainMoney(period.income)}`} onPointerEnter={() => setHovered(period.date)} onFocus={() => setHovered(period.date)} onBlur={() => setHovered('')} onClick={() => onPick(period.date)}>{groups.map((series, index) => <span className="trend-bars" key={index}>{series.map(item => <i className={`trend-${item}`} key={item} style={{ height: `${Math.max(0, period[item]) / peaks[index] * 100}%` }}></i>)}</span>)}<span className="trend-tick">{label(tick, period)}</span></button>)}</div>
+    <header><h3>{title} <small>{spanOf(periods, shown, key)}</small></h3><p><span>{label(name, read)}</span><span><i className="trend-expense"></i>支出 {plainMoney(read.expense)}</span><span><i className="trend-income"></i>收入 {plainMoney(read.income)}</span></p></header>
+    <div className="trend-plot" onPointerLeave={() => setHovered('')}>{peaks.map((peak, index) => <small key={index}>{plainMoney(peak)}</small>)}<div {...railProps}><div className="trend-track" style={{ width: periods.length * column }}>{periods.slice(...drawn).map((period, index) => <button type="button" key={period.date} style={{ width: column, left: (drawn[0] + index) * column }} aria-current={period === current ? 'date' : undefined} aria-label={`${label(name, period)}，支出 ${plainMoney(period.expense)}，收入 ${plainMoney(period.income)}`} onPointerEnter={() => setHovered(period.date)} onFocus={() => setHovered(period.date)} onBlur={() => setHovered('')} onClick={() => onPick(period.date)}>{groups.map((series, group) => <span className="trend-bars" key={group}>{series.map(item => <i className={`trend-${item}`} key={item} style={{ height: `${Math.min(100, Math.max(0, period[item]) / peaks[group] * 100)}%` }}></i>)}</span>)}<span className="trend-tick">{label(tick, period)}</span></button>)}</div></div></div>
   </section>;
 }
 
-function StatsDialog({ initialMode, initialDate, ledger, accounts, categoryDefinitions, onClose, onEdit, onSettings }) {
-  const [mode, setMode] = useState(initialMode);
+const statsModes = [['day', '日'], ['month', '月'], ['year', '年'], ['assets', '總資產'], ['all', '流水']];
+const periodUnits = { day: '日', month: '月', year: '年' };
+
+const PeriodView = memo(function PeriodView({ scope, stats, rows, cursorDate, onCursorDate, categoryDefinitions, onEdit }) {
+  const [expanded, setExpanded] = useState('');
+  const toggle = name => setExpanded(current => current === name ? '' : name);
+  const goTo = date => { onCursorDate(date); setExpanded(''); };
+  const target = new Date(`${cursorDate}T12:00:00`);
+  const { name, key } = trendScopes[scope];
+  const unit = periodUnits[scope];
+  const movePeriod = direction => {
+    const date = new Date(target);
+    if (scope === 'year') date.setFullYear(date.getFullYear() + direction);
+    else if (scope === 'day') date.setDate(date.getDate() + direction);
+    else date.setMonth(date.getMonth() + direction);
+    goTo(date.toLocaleDateString('sv-SE'));
+  };
+  const expenseCategories = categoryDefinitions.filter(item => !item.investment && !item.systemRole && (!item.hidden || Math.abs(stats.values[item.name]) > 0));
+  const investments = categoryDefinitions.filter(item => item.investment && (!item.hidden || Math.abs(stats.investments[item.name]) > 0));
+  const transfers = categoryDefinitions.filter(item => item.systemRole === 'transfer' && (!item.hidden || Math.abs(stats.transferTotal) > 0));
+  const amounts = expenseCategories.map(item => Math.abs(stats.values[item.name]));
+  const totalSpent = amounts.reduce((sum, value) => sum + value, 0);
+  let angle = 0;
+  const chart = amounts.map((value, index) => {
+    const start = angle;
+    angle += totalSpent ? value / totalSpent * 360 : 0;
+    return `${assetColors[index % assetColors.length]} ${start}deg ${angle}deg`;
+  }).join(', ');
+  const entry = (item, mark, amount, note) => <div className="stat-entry" key={item.id}>
+    <button className="stat-row" aria-expanded={expanded === item.name} onClick={() => toggle(item.name)}>{mark}<span>{item.name}</span>{amount}<small>{note}</small></button>
+    {expanded === item.name && <div className="category-details"><FlowRows records={rows.filter(record => record.category === item.name && record.date.slice(0, key) === cursorDate.slice(0, key)).reverse()} onEdit={onEdit} showHint={false} /></div>}
+  </div>;
+  return <>
+    <div className="period-pager"><button onClick={() => movePeriod(-1)}>上一{unit}</button><strong>{name(target.getFullYear(), target.getMonth() + 1, target.getDate())}</strong><button onClick={() => movePeriod(1)}>下一{unit}</button></div>
+    <section className="stats-content">
+      <div className="stats-overview">
+        <div className="donut" style={{ background: totalSpent ? `conic-gradient(${chart})` : '#292929' }}><div><span>支出</span><strong>{plainMoney(totalSpent)}</strong></div></div>
+        <div className="stat-summaries"><article><span>差額</span><strong>{plainMoney(stats.diff)}</strong></article><article><span>收入</span><strong>{plainMoney(stats.save)}</strong></article></div>
+      </div>
+      <div className="stat-list">{expenseCategories.map((item, index) => entry(item, <i style={{ backgroundColor: assetColors[index % assetColors.length] }}></i>, <b>{plainMoney(amounts[index])}</b>, totalSpent ? `${(amounts[index] / totalSpent * 100).toFixed(1)}%` : '0.0%'))}</div>
+      <section className="investment-stats"><h3>帳目項目 <small>轉帳 {plainMoney(stats.transferTotal)}</small></h3>
+        {investments.map((item, index) => entry(item, <i style={{ backgroundColor: investmentColors[index % investmentColors.length] }}></i>, <b className={stats.investments[item.name] > 0 ? 'negative' : ''}>{plainMoney(asHolding(stats.investments[item.name]))}</b>, item.statsTag || defaultStatsTag))}
+        {transfers.map(item => entry(item, <i className="transfer-color"></i>, <b>{plainMoney(stats.transferTotal)}</b>, '轉帳'))}
+      </section>
+      <TrendChart rows={rows} cursorDate={cursorDate} scope={scope} categoryDefinitions={categoryDefinitions} onPick={goTo} />
+    </section>
+  </>;
+});
+
+// Thousands of entries: build only the layout this width shows.
+const tableWidth = window.matchMedia('(min-width: 901px)');
+const watchTableWidth = notify => {
+  tableWidth.addEventListener('change', notify);
+  return () => tableWidth.removeEventListener('change', notify);
+};
+
+const FlowView = memo(function FlowView({ ledger, accounts, categoryDefinitions, onEdit }) {
   const [account, setAccount] = useState('all');
   const [category, setCategory] = useState('all');
   const [query, setQuery] = useState('');
-  const [expandedCategory, setExpandedCategory] = useState('');
-  const [cursorDate, setCursorDate] = useState(initialDate);
-  const categories = categoryDefinitions.map(item => item.name);
-  const expenseCategories = categoryDefinitions.filter(item => !item.investment && !item.systemRole).map(item => item.name);
-  const investmentDefinitions = categoryDefinitions.filter(item => item.investment);
-  const hiddenCategories = new Set(categoryDefinitions.filter(item => item.hidden).map(item => item.name));
-  const periodLedger = useMemo(() => calculate(ledger.rows, accounts, cursorDate, categoryDefinitions), [ledger.rows, accounts, cursorDate, categoryDefinitions]);
-  const stats = mode === 'day' ? periodLedger.day : mode === 'year' ? periodLedger.year : periodLedger.month;
+  const showTable = useSyncExternalStore(watchTableWidth, () => tableWidth.matches);
   const visible = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('zh-TW').replace(/(\d),(?=\d)/g, '$1');
     return ledger.rows.slice().reverse().filter(record => {
@@ -331,47 +392,33 @@ function StatsDialog({ initialMode, initialDate, ledger, accounts, categoryDefin
         .some(value => String(value ?? '').toLocaleLowerCase('zh-TW').includes(normalizedQuery));
     });
   }, [ledger.rows, account, category, query]);
-  const periodRows = useMemo(() => {
-    const target = new Date(`${cursorDate}T12:00:00`);
-    return ledger.rows.slice().reverse().filter(record => {
-      const recordDate = new Date(`${record.date}T12:00:00`);
-      return recordDate.getFullYear() === target.getFullYear()
-        && (mode === 'year' || recordDate.getMonth() === target.getMonth())
-        && (mode !== 'day' || recordDate.getDate() === target.getDate());
-    });
-  }, [ledger.rows, cursorDate, mode]);
-  const visibleExpenseCategories = expenseCategories.filter(item => !hiddenCategories.has(item) || Math.abs(stats.values[item]) > 0);
-  const visibleInvestmentDefinitions = investmentDefinitions.filter(item => !item.hidden || Math.abs(stats.investments[item.name]) > 0);
-  const amounts = visibleExpenseCategories.map(item => Math.abs(stats.values[item]));
-  const totalSpent = amounts.reduce((sum, value) => sum + value, 0);
-  let angle = 0;
-  const chart = amounts.map((value, index) => {
-    const start = angle;
-    angle += totalSpent ? value / totalSpent * 360 : 0;
-    return `${assetColors[index % assetColors.length]} ${start}deg ${angle}deg`;
-  }).join(', ');
-  const movePeriod = direction => {
-    const date = new Date(`${cursorDate}T12:00:00`);
-    if (mode === 'year') date.setFullYear(date.getFullYear() + direction);
-    else if (mode === 'day') date.setDate(date.getDate() + direction);
-    else date.setMonth(date.getMonth() + direction);
-    setCursorDate(date.toLocaleDateString('sv-SE'));
-    setExpandedCategory('');
+  // Building every row at once stalls the swipe onto this page, so more are
+  // added well before the scroll reaches the last one.
+  const [limit, setLimit] = useState(100);
+  useEffect(() => setLimit(100), [account, category, query]);
+  const records = visible.slice(0, limit);
+  const extend = ({ target }) => {
+    if (limit < visible.length && target.scrollHeight - target.scrollTop - target.clientHeight < 3000) setLimit(limit + 200);
   };
-  const selectedDate = new Date(`${cursorDate}T12:00:00`);
-  const periodLabel = mode === 'year'
-    ? `${selectedDate.getFullYear()} 年`
-    : mode === 'day'
-      ? `${selectedDate.getFullYear()} 年 ${selectedDate.getMonth() + 1} 月 ${selectedDate.getDate()} 日`
-      : `${selectedDate.getFullYear()} 年 ${selectedDate.getMonth() + 1} 月`;
-  const previousPeriodLabel = mode === 'year' ? '上一年' : mode === 'day' ? '上一日' : '上一月';
-  const nextPeriodLabel = mode === 'year' ? '下一年' : mode === 'day' ? '下一日' : '下一月';
-  const selectMode = nextMode => { setMode(nextMode); setExpandedCategory(''); };
+  return <section className="logs" onScrollCapture={extend}>
+    <div className="filters"><input className="log-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="查詢流水" aria-label="查詢流水" /><select value={account} onChange={event => setAccount(event.target.value)}><option value="all">所有帳戶</option>{accounts.map(item => <option key={item}>{item}</option>)}</select><select value={category} onChange={event => setCategory(event.target.value)}><option value="all">所有分類</option>{categoryDefinitions.map(item => <option key={item.id}>{item.name}</option>)}</select></div>
+    {showTable
+      ? <DesktopFlowLedger records={records} rowDetails={ledger.rowDetails} onEdit={onEdit} />
+      : <div className="mobile-flow-records"><FlowRows records={records} onEdit={onEdit} /></div>}
+  </section>;
+});
+
+function StatsDialog({ initialMode, initialDate, ledger, accounts, categoryDefinitions, onClose, onEdit, onSettings }) {
+  const [page, setPage] = useState(() => statsModes.findIndex(([mode]) => mode === initialMode));
+  const [cursorDate, setCursorDate] = useState(initialDate);
+  const periods = useMemo(() => calculate(ledger.rows, accounts, cursorDate, categoryDefinitions), [ledger.rows, accounts, cursorDate, categoryDefinitions]);
   return <dialog open className="stats-dialog" aria-labelledby="stats-title">
-    <header className="stats-header"><button className="stats-close" onClick={onClose} aria-label="關閉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button><h2 id="stats-title">統計與流水</h2><div className="mode-tabs"><button className={mode === 'day' ? 'active' : ''} onClick={() => selectMode('day')}>日</button><button className={mode === 'month' ? 'active' : ''} onClick={() => selectMode('month')}>月</button><button className={mode === 'year' ? 'active' : ''} onClick={() => selectMode('year')}>年</button><button className={mode === 'assets' ? 'active' : ''} onClick={() => selectMode('assets')}>總資產</button><button className={mode === 'all' ? 'active' : ''} onClick={() => selectMode('all')}>流水</button></div><button className="stats-settings" onClick={onSettings} aria-label="設定"><GearIcon /></button></header>
-    {mode === 'assets'
-      ? <AssetsView ledger={ledger} accounts={accounts} categoryDefinitions={categoryDefinitions} expanded={expandedCategory} onToggle={key => setExpandedCategory(current => current === key ? '' : key)} onEdit={onEdit} />
-      : mode !== 'all' ? <><div className="period-pager"><button onClick={() => movePeriod(-1)}>{previousPeriodLabel}</button><strong>{periodLabel}</strong><button onClick={() => movePeriod(1)}>{nextPeriodLabel}</button></div><section className="stats-content"><div className="stats-overview"><div className="donut" style={{ background: totalSpent ? `conic-gradient(${chart})` : '#292929' }}><div><span>支出</span><strong>{plainMoney(totalSpent)}</strong></div></div><div className="stat-summaries"><article><span>差額</span><strong>{plainMoney(stats.diff)}</strong></article><article><span>收入</span><strong>{plainMoney(stats.save)}</strong></article></div></div><div className="stat-list">{visibleExpenseCategories.map((item, index) => <div className="stat-entry" key={item}><button className="stat-row" aria-expanded={expandedCategory === item} onClick={() => setExpandedCategory(current => current === item ? '' : item)}><i style={{ backgroundColor: assetColors[index % assetColors.length] }}></i><span>{item}</span><b>{plainMoney(Math.abs(stats.values[item]))}</b><small>{totalSpent ? `${(Math.abs(stats.values[item]) / totalSpent * 100).toFixed(1)}%` : '0.0%'}</small></button>{expandedCategory === item && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item)} onEdit={onEdit} showHint={false} /></div>}</div>)}</div><section className="investment-stats"><h3>帳目項目 <small>轉帳 {plainMoney(stats.transferTotal)}</small></h3>{visibleInvestmentDefinitions.map((item, index) => <div className="stat-entry" key={item.id}><button className="stat-row" aria-expanded={expandedCategory === item.name} onClick={() => setExpandedCategory(current => current === item.name ? '' : item.name)}><i style={{ backgroundColor: investmentColors[index % investmentColors.length] }}></i><span>{item.name}</span><b className={stats.investments[item.name] > 0 ? 'negative' : ''}>{plainMoney(asHolding(stats.investments[item.name]))}</b><small>{item.statsTag || defaultStatsTag}</small></button>{expandedCategory === item.name && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item.name)} onEdit={onEdit} showHint={false} /></div>}</div>)}{categoryDefinitions.filter(item => item.systemRole === 'transfer' && (!item.hidden || Math.abs(stats.transferTotal) > 0)).map(item => <div className="stat-entry" key={item.id}><button className="stat-row" aria-expanded={expandedCategory === item.name} onClick={() => setExpandedCategory(current => current === item.name ? '' : item.name)}><i className="transfer-color"></i><span>{item.name}</span><b>{plainMoney(stats.transferTotal)}</b><small>轉帳</small></button>{expandedCategory === item.name && <div className="category-details"><FlowRows records={periodRows.filter(record => record.category === item.name)} onEdit={onEdit} showHint={false} /></div>}</div>)}</section><TrendChart rows={ledger.rows} cursorDate={cursorDate} scope={mode} categoryDefinitions={categoryDefinitions} onPick={date => { setCursorDate(date); setExpandedCategory(''); }} /></section></> : <section className="logs"><div className="filters"><input className="log-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="查詢流水" aria-label="查詢流水" /><select value={account} onChange={event => setAccount(event.target.value)}><option value="all">所有帳戶</option>{accounts.map(item => <option key={item}>{item}</option>)}</select><select value={category} onChange={event => setCategory(event.target.value)}><option value="all">所有分類</option>{categories.map(item => <option key={item}>{item}</option>)}</select></div><DesktopFlowLedger records={visible} rowDetails={ledger.rowDetails} onEdit={onEdit} /><div className="mobile-flow-records"><FlowRows records={visible} onEdit={onEdit} /></div></section>}
+    <header className="stats-header"><button className="stats-close" onClick={onClose} aria-label="關閉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button><h2 id="stats-title">統計與流水</h2><div className="mode-tabs">{statsModes.map(([mode, label], index) => <button className={page === index ? 'active' : ''} key={mode} onClick={() => setPage(index)}>{label}</button>)}</div><button className="stats-settings" onClick={onSettings} aria-label="設定"><GearIcon /></button></header>
+    <SwipePages index={page} onIndexChange={setPage} pages={[
+      ...['day', 'month', 'year'].map(scope => <PeriodView key={scope} scope={scope} stats={periods[scope]} rows={ledger.rows} cursorDate={cursorDate} onCursorDate={setCursorDate} categoryDefinitions={categoryDefinitions} onEdit={onEdit} />),
+      <AssetsView key="assets" ledger={ledger} accounts={accounts} categoryDefinitions={categoryDefinitions} onEdit={onEdit} />,
+      <FlowView key="all" ledger={ledger} accounts={accounts} categoryDefinitions={categoryDefinitions} onEdit={onEdit} />,
+    ]} />
   </dialog>;
 }
 
@@ -406,6 +453,9 @@ export default function App() {
   const [editing, setEditing] = useState(null);
   const homeMetrics = useMemo(() => normalizeHomeMetrics(preferences.homeMetrics), [preferences.homeMetrics]);
   const installer = useInstallPrompt();
+  const [closeCatalogEditor, setCloseCatalogEditor] = useState(null);
+  const historyDepthRef = useRef(window.history.state?.depth || 0);
+  const skipPopRef = useRef(false);
   const accountRailRef = useRef(null);
   const driveSyncQueueRef = useRef(Promise.resolve());
   const backgroundSyncInFlightRef = useRef(null);
@@ -456,6 +506,35 @@ export default function App() {
   useEffect(() => {
     if (CLIENT_ID) prepareDrive().catch(() => {});
   }, []);
+
+  // Each open layer owns one history entry, so the Android back gesture closes
+  // the top layer and only leaves the app from the home screen.
+  const layers = [
+    statsOpen && (() => { setStatsOpen(null); setStatsDate(''); }),
+    settingsOpen && (() => setSettingsOpen(false)),
+    closeCatalogEditor,
+    editing && (() => setEditing(null)),
+  ].filter(Boolean);
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
+  useEffect(() => {
+    const goBack = event => {
+      historyDepthRef.current = event.state?.depth || 0;
+      if (skipPopRef.current) { skipPopRef.current = false; return; }
+      layersRef.current.slice(historyDepthRef.current).reverse().forEach(close => close());
+    };
+    window.addEventListener('popstate', goBack);
+    return () => window.removeEventListener('popstate', goBack);
+  }, []);
+  useEffect(() => {
+    if (!databaseReady) return;
+    while (historyDepthRef.current < layers.length) window.history.pushState({ depth: ++historyDepthRef.current }, '');
+    if (historyDepthRef.current > layers.length) {
+      skipPopRef.current = true;
+      window.history.go(layers.length - historyDepthRef.current);
+      historyDepthRef.current = layers.length;
+    }
+  }, [layers.length, databaseReady]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -878,7 +957,7 @@ export default function App() {
     <section className="summary"><button className="total-card" onClick={() => setStatsOpen('month')}><span>總計餘額 <i>›</i></span><strong><span className="desktop-value">{plainMoney(ledger.total)}</span><span className="mobile-value">{plainMoney(ledger.total)}</span></strong><small>{homeMetrics.map(id => { const metric = findHomeMetric(id); const value = metric.read(ledger); return <span className={`stat-line ${homeMetricTone(metric, value)}`} key={id}><b>{metric.label}</b><span>{plainMoney(value)}</span></span>; })}</small></button><article className="accounts"><h2>帳戶餘額</h2><div ref={accountRailRef}>{accounts.map(account => <button className={selectedAccount === account ? 'selected' : ''} key={account} onClick={() => { setSelectedAccount(account); setMobileView('add'); }}><span>{account}</span><b className={ledger.balances[account] < 0 ? 'negative' : ''}><span className="desktop-value">{plainMoney(ledger.balances[account])}</span><span className="mobile-value">{plainMoney(ledger.balances[account])}</span></b></button>)}<LedgerTotals ledger={ledger} categoryDefinitions={categoryDefinitions} onOpen={() => setStatsOpen('month')} /></div></article></section>
     <section className="workspace grid"><QuickTransactionForm accounts={accounts} categories={categories} transferCategories={transferCategories} preferences={preferences} selectedAccount={selectedAccount} onAccountChange={setSelectedAccount} onSave={addTransaction} /><div className="home-trend"><TrendChart rows={ledger.rows} cursorDate={today()} scope="month" categoryDefinitions={categoryDefinitions} onPick={date => { setStatsDate(date); setStatsOpen('month'); }} /></div><section id="transactions" className="recent-flow"><div className="section-heading"><div><h2>近期交易</h2><small>顯示 {recentRows.length}／共 {ledger.rows.length} 筆</small></div><button onClick={() => setStatsOpen('all')}>查看全部流水</button></div><FlowRows records={recentRows} onEdit={record => setEditing(record)} /><DesktopFlowLedger records={recentRows} rowDetails={ledger.rowDetails} onEdit={record => setEditing(record)} /></section></section>
     <nav className="mobile-nav" aria-label="手機導覽"><button className={mobileView === 'overview' ? 'active' : ''} onClick={() => setMobileView('overview')}>總覽</button><button className={mobileView === 'add' ? 'active' : ''} onClick={() => setMobileView('add')}>新增</button><button className={mobileView === 'transactions' ? 'active' : ''} onClick={() => setMobileView('transactions')}>交易</button><button className="mobile-settings" onClick={() => setSettingsOpen(true)} aria-label="設定"><GearIcon /><span>設定</span></button></nav>
-    {statsOpen && <StatsDialog initialMode={statsOpen} initialDate={statsDate || today()} ledger={ledger} accounts={allAccounts} categoryDefinitions={categoryDefinitions} onClose={() => { setStatsOpen(null); setStatsDate(''); }} onEdit={record => setEditing(record)} onSettings={() => setSettingsOpen(true)} />}{settingsOpen && <SettingsDialog categoryDisplay={preferences.categoryDisplay === 'tiles' ? 'tiles' : 'default'} onCategoryDisplayChange={setCategoryDisplay} catalog={catalog} accountUsage={accountUsage} categoryUsage={categoryUsage} isEmpty={transactions.length === 0} driveConfigured={Boolean(CLIENT_ID)} autoSyncEnabled={Boolean(preferences.autoDriveSync)} syncInterval={preferences.autoDriveSync === false ? 'off' : String(syncIntervalHours)} onSyncIntervalChange={setDriveSyncInterval} backgroundSyncState={backgroundSyncState} onClose={() => setSettingsOpen(false)} onAddAccount={addAccount} onRenameAccount={renameAccount} onHideAccount={id => setAccountHidden(id, true)} onRestoreAccount={id => setAccountHidden(id, false)} onDeleteAccount={deleteAccount} onMoveAccount={(id, direction) => moveCatalogOrder('account', id, direction)} onAddCategory={addCategory} onUpdateCategory={updateCategory} onHideCategory={id => setCategoryHidden(id, true)} onRestoreCategory={id => setCategoryHidden(id, false)} onDeleteCategory={deleteCategory} onMoveCategory={(id, direction) => moveCatalogOrder('category', id, direction)} onBackup={() => downloadJson(backupPayload())} onRestoreFile={restoreLocalBackup} onSync={syncDrive} syncing={syncing} lastSynced={preferences.lastDriveSync} installer={installer} onInstall={installApp} updateReady={update} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} homeMetrics={homeMetrics} onToggleHomeMetric={toggleHomeMetric} onMoveHomeMetric={reorderHomeMetric} />}{editing && <EditDialog record={editing} accounts={accounts} categories={categories} onClose={() => setEditing(null)} onSave={saveEditedTransaction} onDelete={deleteTransaction} />}
+    {statsOpen && <StatsDialog initialMode={statsOpen} initialDate={statsDate || today()} ledger={ledger} accounts={allAccounts} categoryDefinitions={categoryDefinitions} onClose={() => { setStatsOpen(null); setStatsDate(''); }} onEdit={record => setEditing(record)} onSettings={() => setSettingsOpen(true)} />}{settingsOpen && <SettingsDialog onEditorChange={setCloseCatalogEditor} categoryDisplay={preferences.categoryDisplay === 'tiles' ? 'tiles' : 'default'} onCategoryDisplayChange={setCategoryDisplay} catalog={catalog} accountUsage={accountUsage} categoryUsage={categoryUsage} isEmpty={transactions.length === 0} driveConfigured={Boolean(CLIENT_ID)} autoSyncEnabled={Boolean(preferences.autoDriveSync)} syncInterval={preferences.autoDriveSync === false ? 'off' : String(syncIntervalHours)} onSyncIntervalChange={setDriveSyncInterval} backgroundSyncState={backgroundSyncState} onClose={() => setSettingsOpen(false)} onAddAccount={addAccount} onRenameAccount={renameAccount} onHideAccount={id => setAccountHidden(id, true)} onRestoreAccount={id => setAccountHidden(id, false)} onDeleteAccount={deleteAccount} onMoveAccount={(id, direction) => moveCatalogOrder('account', id, direction)} onAddCategory={addCategory} onUpdateCategory={updateCategory} onHideCategory={id => setCategoryHidden(id, true)} onRestoreCategory={id => setCategoryHidden(id, false)} onDeleteCategory={deleteCategory} onMoveCategory={(id, direction) => moveCatalogOrder('category', id, direction)} onBackup={() => downloadJson(backupPayload())} onRestoreFile={restoreLocalBackup} onSync={syncDrive} syncing={syncing} lastSynced={preferences.lastDriveSync} installer={installer} onInstall={installApp} updateReady={update} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} homeMetrics={homeMetrics} onToggleHomeMetric={toggleHomeMetric} onMoveHomeMetric={reorderHomeMetric} />}{editing && <EditDialog record={editing} accounts={accounts} categories={categories} onClose={() => setEditing(null)} onSave={saveEditedTransaction} onDelete={deleteTransaction} />}
     {notice && <div className="toast" onAnimationEnd={() => setNotice('')}>{notice}</div>}
   </main>;
 }
