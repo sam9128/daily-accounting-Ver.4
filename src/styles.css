@@ -5,6 +5,7 @@
   font-synthesis: none;
   color-scheme: dark;
   scrollbar-color: #4a4e52 transparent;
+  --bar: 10px;
   --bg: #111;
   --surface: #191919;
   --surface-raised: #202020;
@@ -20,6 +21,9 @@
   --accent: #2f6de8;
   --accent-line: #58a6ff;
 }
+
+/* shortcut: 10px is a thin bar on Windows; measure it if another desktop ever looks off. Touch screens draw theirs over the page. */
+@media (pointer: coarse) { :root { --bar: 0px; } }
 
 * { box-sizing: border-box; scrollbar-width: thin; }
 html { background: var(--bg); }
@@ -143,7 +147,7 @@ h2 { margin: 0; color: #ededed; font-size: 16px; line-height: 1.35; }
 .primary:hover { background: #3c78ed; }
 .primary:disabled { cursor: not-allowed; opacity: .45; }
 
-.recent-flow { padding: 0 16px 8px; overflow: hidden; }
+.recent-flow { --edge: 12px; padding: 0 16px 8px; overflow: hidden; }
 .section-heading { height: 58px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .section-heading > div { display: grid; gap: 2px; }
 .section-heading small { color: var(--muted); font-size: 12px; font-weight: 600; }
