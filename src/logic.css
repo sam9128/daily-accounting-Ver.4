@@ -82,7 +82,7 @@
 .filters input:focus-visible, .filters select:focus-visible { outline: 0; border-color: #8d969d; box-shadow: inset 0 0 0 1px #8d969d; }
 .logs .flow-row { min-height: 68px; grid-template-columns: minmax(0, 1fr) 150px; }
 .flow-query-summary, .desktop-flow-hint { display: none; }
-.desktop-flow-ledger { min-width: 790px; min-height: 0; overflow: auto; overscroll-behavior-y: contain; border-top: 1px solid var(--line-soft); scrollbar-width: thin; scrollbar-color: #414447 transparent; }
+.desktop-flow-ledger { min-width: 790px; min-height: 0; overflow: auto; overscroll-behavior-y: contain; border-top: 1px solid var(--line-soft); }
 .desktop-flow-head, .desktop-flow-record { min-width: 790px; display: grid; grid-template-columns: 96px 110px 62px minmax(140px, 1fr) 90px 90px 105px 105px; align-items: center; }
 .desktop-flow-head { position: sticky; top: 0; z-index: 1; min-height: 38px; background: #151515; color: #858a8e; font-size: 12px; font-weight: 700; letter-spacing: .05em; }
 .desktop-flow-head span, .desktop-flow-record > * { min-width: 0; padding: 0 10px; }
@@ -131,7 +131,7 @@
 .catalog-add .fold { --fold-gap: 10px; grid-column: 1 / -1; }
 .catalog-edit-panel .fold { --fold-gap: 8px; }
 .catalog-add .stats-tag-field { display: grid; gap: 7px; color: #aeb2b5; font-size: 12px; font-weight: 700; }
-.catalog-list { min-height: 0; display: grid; align-content: start; gap: 8px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: #44474a transparent; }
+.catalog-list { min-height: 0; display: grid; align-content: start; gap: 8px; overflow-y: auto; overscroll-behavior-y: contain; }
 .catalog-item { position: relative; min-height: 64px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 10px 12px 10px 15px; border: 1px solid #303335; border-radius: 14px; background: #1b1c1e; cursor: default; user-select: none; -webkit-touch-callout: none; }
 .catalog-item.is-hidden { background: #171819; opacity: .78; }
 .catalog-item.is-sorting { border-color: #5875a8; background: #1d232c; box-shadow: inset 3px 0 0 #6c8fcf; }
@@ -175,7 +175,7 @@
 .hidden-catalog > :not(summary) { margin-top: 9px; }
 .hidden-catalog > .catalog-list { max-height: 30dvh; }
 .home-settings { grid-template-rows: auto auto auto; align-content: start; overflow-y: auto; }
-.metric-choices { min-height: 0; display: flex; flex-wrap: wrap; align-content: start; gap: 7px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: #44474a transparent; }
+.metric-choices { min-height: 0; display: flex; flex-wrap: wrap; align-content: start; gap: 7px; overflow-y: auto; overscroll-behavior-y: contain; }
 .metric-choices button { min-height: 34px; padding: 6px 12px; border: 1px solid #3f4244; border-radius: 9px; background: transparent; color: #b8bcbe; font-size: 12px; font-weight: 650; }
 .metric-choices button:hover { border-color: #55585b; color: #e6e8e9; }
 .sync-settings { grid-template-rows: auto auto auto auto auto; align-content: start; overflow-y: auto; overscroll-behavior-y: contain; }
@@ -201,7 +201,7 @@
 .trend h3 small { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; }
 .trend-plot { position: relative; display: grid; margin-top: 24px; border-top: 1px solid var(--line-soft); }
 .trend-plot > small { position: absolute; top: -18px; left: 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.trend-rail { min-width: 0; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #414447 transparent; }
+.trend-rail { min-width: 0; overflow-y: hidden; overscroll-behavior-x: contain; }
 .trend-rail[data-earlier] { mask-image: linear-gradient(to right, transparent, #000 22px); }
 .trend-track { position: relative; height: 100%; }
 /* The first column keeps the strip as tall as its bars; the rest line up on it. */
@@ -252,7 +252,7 @@
 @media (min-width: 1200px) {
   .stats-content { grid-template-columns: minmax(280px, .78fr) minmax(340px, 1fr) minmax(270px, .75fr); grid-template-rows: minmax(0, 1fr) auto; align-items: stretch; overflow: hidden; }
   .stats-overview { align-self: start; }
-  .stat-list, .investment-stats { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: #414447 transparent; }
+  .stat-list, .investment-stats { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
   .investment-stats { grid-column: auto; margin-top: 0; }
 }
 

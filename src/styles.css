@@ -3,6 +3,8 @@
   color: #f3f4f4;
   background: #111;
   font-synthesis: none;
+  color-scheme: dark;
+  scrollbar-color: #4a4e52 transparent;
   --bg: #111;
   --surface: #191919;
   --surface-raised: #202020;
@@ -19,11 +21,10 @@
   --accent-line: #58a6ff;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; }
 html { background: var(--bg); }
 body { min-width: 320px; margin: 0; background: var(--bg); color: var(--text); }
 button, input, select { font: inherit; }
-input[type="date"] { color-scheme: dark; }
 input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .72; }
 button { cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #c5c9cc; outline-offset: 2px; }
@@ -147,7 +148,7 @@ h2 { margin: 0; color: #ededed; font-size: 16px; line-height: 1.35; }
 .section-heading > div { display: grid; gap: 2px; }
 .section-heading small { color: var(--muted); font-size: 12px; font-weight: 600; }
 .flow-rows { min-width: 0; }
-.recent-flow .flow-rows { max-height: calc(100dvh - var(--above) - 96px - max(0px, var(--home-metric-rows, 3) * 23.4px - 68px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #414447 transparent; }
+.recent-flow .flow-rows { max-height: calc(100dvh - var(--above) - 96px - max(0px, var(--home-metric-rows, 3) * 23.4px - 68px)); overflow-y: auto; }
 .flow-row {
   width: 100%;
   min-height: 62px;
