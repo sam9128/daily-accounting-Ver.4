@@ -1,10 +1,33 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, ViewTransition, addTransitionType, startTransition, useEffect, useRef, useState } from 'react';
 import SwipePages from './SwipePages.jsx';
 import { findHomeMetric, homeMetricDefinitions, maxHomeMetrics } from '../lib/metrics.js';
 import { defaultStatsTag } from '../lib/catalog.js';
 
 export function GearIcon() {
   return <svg className="gear-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.25A3.75 3.75 0 1 0 12 15.75 3.75 3.75 0 0 0 12 8.25Z"/><path d="M19.1 13.2a7.7 7.7 0 0 0 .05-1.2 7.7 7.7 0 0 0-.05-1.2l2-1.55-2-3.46-2.45.98a8.2 8.2 0 0 0-2.08-1.2L14.2 3h-4l-.38 2.57a8.2 8.2 0 0 0-2.08 1.2L5.3 5.79l-2 3.46 2 1.55A7.7 7.7 0 0 0 5.25 12c0 .4.03.8.08 1.2l-2 1.55 2 3.46 2.44-.98c.63.5 1.33.9 2.08 1.2L10.2 21h4l.38-2.57a8.2 8.2 0 0 0 2.08-1.2l2.45.98 2-3.46-2-1.55Z"/></svg>;
+}
+
+// Rows that trade places glide. The list shows a copy that may wait for the
+// animation; the order itself is saved at once, so quick taps all count.
+// Only the rows that moved take part: a moving row is drawn over everything,
+// so the ones scrolled out of sight would show up outside the dialog.
+function useMovingRows(latest) {
+  const [shown, setShown] = useState({ items: latest, moved: [] });
+  useEffect(() => {
+    if (latest === shown.items) return;
+    const ids = list => list.map(item => item.id || item);
+    const before = ids(shown.items);
+    const after = ids(latest);
+    const moved = before.length === after.length ? after.filter((id, index) => id !== before[index]) : [];
+    const show = () => setShown({ items: latest, moved });
+    if (moved.length) startTransition(() => { addTransitionType('row-move'); show(); });
+    else show();
+  }, [latest]);
+  return [shown.items, id => shown.moved.includes(id)];
+}
+
+function ListRow({ moving, children }) {
+  return <ViewTransition default="none" update={moving ? { 'row-move': 'row-move', default: 'none' } : 'none'}>{children}</ViewTransition>;
 }
 
 function CatalogItem({ item, type, usage, sorting, canMoveUp, canMoveDown, onStartSort, onEndSort, onMove, onEdit, onHide, onRestore, onDelete }) {
@@ -40,11 +63,12 @@ function CatalogItem({ item, type, usage, sorting, canMoveUp, canMoveDown, onSta
   </article>;
 }
 
-function CatalogSection({ type, items, usage, onAdd, onEdit, onHide, onRestore, onDelete, onMove }) {
+function CatalogSection({ type, items: latest, usage, onAdd, onEdit, onHide, onRestore, onDelete, onMove }) {
   const [name, setName] = useState('');
   const [investment, setInvestment] = useState(false);
   const [statsTag, setStatsTag] = useState(defaultStatsTag);
   const [sortingId, setSortingId] = useState(null);
+  const [items, isMoving] = useMovingRows(latest);
   const active = items.filter(item => !item.hidden);
   const hidden = items.filter(item => item.hidden);
   const submit = async event => {
@@ -54,7 +78,7 @@ function CatalogSection({ type, items, usage, onAdd, onEdit, onHide, onRestore, 
   const noun = type === 'account' ? '帳戶' : '分類';
   const itemCard = (item, peers) => {
     const index = peers.findIndex(peer => peer.id === item.id);
-    return <CatalogItem key={item.id} item={item} type={type} usage={usage[item.name] || 0} sorting={sortingId === item.id} canMoveUp={index > 0} canMoveDown={index < peers.length - 1} onStartSort={setSortingId} onEndSort={() => setSortingId(null)} onMove={onMove} onEdit={item => onEdit(type, item)} onHide={onHide} onRestore={onRestore} onDelete={onDelete} />;
+    return <ListRow key={item.id} moving={isMoving(item.id)}><CatalogItem item={item} type={type} usage={usage[item.name] || 0} sorting={sortingId === item.id} canMoveUp={index > 0} canMoveDown={index < peers.length - 1} onStartSort={setSortingId} onEndSort={() => setSortingId(null)} onMove={onMove} onEdit={item => onEdit(type, item)} onHide={onHide} onRestore={onRestore} onDelete={onDelete} /></ListRow>;
   };
   return <section className="settings-section" aria-labelledby={`${type}-settings-title`}>
     <div className="settings-section-heading"><div><h3 id={`${type}-settings-title`}>{noun}管理</h3><p>共 {active.length} 個使用中{hidden.length ? `，${hidden.length} 個已隱藏` : ''} · 長按項目可調整順序</p></div></div>
@@ -85,13 +109,14 @@ function CatalogEditor({ editor, draft, investment, statsTag, onDraftChange, onI
   </div>;
 }
 
-function HomeSection({ metrics, onToggle, onMove }) {
+function HomeSection({ metrics: latest, onToggle, onMove }) {
+  const [metrics, isMoving] = useMovingRows(latest);
   const selected = metrics.map(findHomeMetric).filter(Boolean);
   const available = homeMetricDefinitions.filter(item => !metrics.includes(item.id));
   return <section className="settings-section home-settings" aria-labelledby="home-settings-title">
     <div className="settings-section-heading"><div><h3 id="home-settings-title">首頁資料</h3><p>選擇總計餘額卡片要顯示哪幾項，由上到下依序排列 · 最多 {maxHomeMetrics} 項</p></div></div>
     <div className="catalog-list" aria-label="首頁顯示的資料">
-      {selected.map((item, index) => <article className="catalog-item" key={item.id}>
+      {selected.map((item, index) => <ListRow key={item.id} moving={isMoving(item.id)}><article className="catalog-item">
         <div className="catalog-copy"><strong>{item.label}</strong><small>第 {index + 1} 行 · {item.scopeLabel}期間{item.kindLabel}</small></div>
         <div className="catalog-actions">
           <div className="catalog-order-controls">
@@ -100,7 +125,7 @@ function HomeSection({ metrics, onToggle, onMove }) {
           </div>
           <button className="catalog-hide" type="button" onClick={() => onToggle(item.id)} aria-label={`移除${item.label}`}>移除</button>
         </div>
-      </article>)}
+      </article></ListRow>)}
     </div>
     <details className="hidden-catalog metric-picker" open>
       <summary>可加入的資料 <span>{available.length}</span></summary>
@@ -169,8 +194,8 @@ export default function SettingsDialog(props) {
   const [statsTagDraft, setStatsTagDraft] = useState(defaultStatsTag);
   const sections = ['首頁', '帳戶', '分類', '資料'];
   const [page, setPage] = useState(props.isEmpty ? 3 : 1);
-  const beginEdit = (type, item) => { setEditor({ type, item }); setDraft(item.name); setInvestmentDraft(Boolean(item.investment)); setStatsTagDraft(item.statsTag || defaultStatsTag); };
-  const closeEditor = () => setEditor(null);
+  const beginEdit = (type, item) => { startTransition(() => setEditor({ type, item })); setDraft(item.name); setInvestmentDraft(Boolean(item.investment)); setStatsTagDraft(item.statsTag || defaultStatsTag); };
+  const closeEditor = () => startTransition(() => setEditor(null));
   const saveEditor = async event => {
     event.preventDefault();
     const saved = editor.type === 'account'
@@ -206,6 +231,6 @@ export default function SettingsDialog(props) {
         <SyncSection key="sync" {...props} />,
       ]} /></div>
     </div>
-    {editor && <CatalogEditor editor={editor} draft={draft} investment={investmentDraft} statsTag={statsTagDraft} onDraftChange={setDraft} onInvestmentChange={setInvestmentDraft} onStatsTagChange={setStatsTagDraft} onCancel={closeEditor} onSave={saveEditor} />}
+    {editor && <ViewTransition default="none" enter="layer-in" exit="layer-out"><CatalogEditor editor={editor} draft={draft} investment={investmentDraft} statsTag={statsTagDraft} onDraftChange={setDraft} onInvestmentChange={setInvestmentDraft} onStatsTagChange={setStatsTagDraft} onCancel={closeEditor} onSave={saveEditor} /></ViewTransition>}
   </dialog>;
 }

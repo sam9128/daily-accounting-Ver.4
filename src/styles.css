@@ -258,3 +258,21 @@ dialog::backdrop { background: #000b; }
 .database-state strong { font-size: clamp(1.25rem, 4vw, 2rem); }
 .database-state span { color: var(--muted); }
 .database-state.error strong { color: var(--expense); }
+
+/* Page and layer changes. Everything not named here stays live underneath. A
+   moving layer has to take the taps itself (no pointer-events: none), or they
+   would land on the page below it. */
+::view-transition-old(root) { display: none; }
+::view-transition-new(root) { animation: none; }
+@keyframes vt-from { from { opacity: 0; transform: translate(var(--vt-x, 0), var(--vt-y, 0)); } 50% { opacity: 1; } }
+@keyframes vt-to { to { opacity: 0; transform: translate(var(--vt-x, 0), var(--vt-y, 0)); } }
+::view-transition-new(.page-in) { --vt-x: 56px; animation: vt-from .22s cubic-bezier(.2, .8, .2, 1) both; }
+::view-transition-old(.page-out) { --vt-x: 56px; animation: vt-to .16s ease-in both; }
+::view-transition-new(.layer-in) { --vt-y: 18px; animation: vt-from .2s cubic-bezier(.2, .8, .2, 1) both; }
+::view-transition-old(.layer-out) { --vt-y: 12px; animation: vt-to .14s ease-in both; }
+::view-transition-group(.row-move) { animation-duration: .2s; animation-timing-function: ease-out; }
+::view-transition-old(.row-move) { display: none; }
+::view-transition-new(.row-move) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
+}

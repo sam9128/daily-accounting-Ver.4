@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ViewTransition, memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import SettingsDialog, { GearIcon } from './components/SettingsDialog.jsx';
 import SwipePages from './components/SwipePages.jsx';
 import useTimeline from './components/useTimeline.js';
@@ -23,6 +23,13 @@ function downloadJson(payload) {
   const link = Object.assign(document.createElement('a'), { href: url, download: `daily-book-ver4-${today()}.json` });
   link.click();
   URL.revokeObjectURL(url);
+}
+
+// Opening and closing a layer animates. Only the layer waits for the animation:
+// ledger data keeps plain setState, so a quick second tap never saves stale data.
+function useLayer() {
+  const [layer, setLayer] = useState(null);
+  return [layer, useCallback(next => startTransition(() => setLayer(next)), [])];
 }
 
 const standaloneNow = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -326,6 +333,7 @@ const periodUnits = { day: '日', month: '月', year: '年' };
 
 const PeriodView = memo(function PeriodView({ scope, stats, rows, cursorDate, onCursorDate, categoryDefinitions, onEdit }) {
   const [expanded, setExpanded] = useState('');
+  const content = useRef(null);
   const toggle = name => setExpanded(current => current === name ? '' : name);
   const goTo = date => { onCursorDate(date); setExpanded(''); };
   const target = new Date(`${cursorDate}T12:00:00`);
@@ -337,6 +345,9 @@ const PeriodView = memo(function PeriodView({ scope, stats, rows, cursorDate, on
     else if (scope === 'day') date.setDate(date.getDate() + direction);
     else date.setMonth(date.getMonth() + direction);
     goTo(date.toLocaleDateString('sv-SE'));
+    // Not a view transition: those drop taps while they start, and this button
+    // is tapped in quick succession.
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) content.current.animate({ opacity: [.25, 1], translate: [`${direction * 32}px`, '0px'] }, { duration: 180, easing: 'ease-out' });
   };
   const expenseCategories = categoryDefinitions.filter(item => !item.investment && !item.systemRole && (!item.hidden || Math.abs(stats.values[item.name]) > 0));
   const investments = categoryDefinitions.filter(item => item.investment && (!item.hidden || Math.abs(stats.investments[item.name]) > 0));
@@ -355,7 +366,7 @@ const PeriodView = memo(function PeriodView({ scope, stats, rows, cursorDate, on
   </div>;
   return <>
     <div className="period-pager"><button onClick={() => movePeriod(-1)}>上一{unit}</button><strong>{name(target.getFullYear(), target.getMonth() + 1, target.getDate())}</strong><button onClick={() => movePeriod(1)}>下一{unit}</button></div>
-    <section className="stats-content">
+    <section className="stats-content" ref={content}>
       <div className="stats-overview">
         <div className="donut" style={{ background: totalSpent ? `conic-gradient(${chart})` : '#292929' }}><div><span>支出</span><strong>{plainMoney(totalSpent)}</strong></div></div>
         <div className="stat-summaries"><article><span>差額</span><strong>{plainMoney(stats.diff)}</strong></article><article><span>收入</span><strong>{plainMoney(stats.save)}</strong></article></div>
@@ -441,16 +452,16 @@ export default function App() {
   const [databaseError, setDatabaseError] = useState('');
   const [preferences, setPreferences] = useState(loadPreferences);
   const [notice, setNotice] = useState('');
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useLayer();
   const [syncing, setSyncing] = useState(false);
   const [backgroundSyncState, setBackgroundSyncState] = useState('idle');
   const [update, setUpdate] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [mobileView, setMobileView] = useState('add');
   const [selectedAccount, setSelectedAccount] = useState(defaultAccounts[0]);
-  const [statsOpen, setStatsOpen] = useState(null);
+  const [statsOpen, setStatsOpen] = useLayer();
   const [statsDate, setStatsDate] = useState('');
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useLayer();
   const homeMetrics = useMemo(() => normalizeHomeMetrics(preferences.homeMetrics), [preferences.homeMetrics]);
   const installer = useInstallPrompt();
   const [closeCatalogEditor, setCloseCatalogEditor] = useState(null);
@@ -521,7 +532,9 @@ export default function App() {
     const goBack = event => {
       historyDepthRef.current = event.state?.depth || 0;
       if (skipPopRef.current) { skipPopRef.current = false; return; }
-      layersRef.current.slice(historyDepthRef.current).reverse().forEach(close => close());
+      const closing = layersRef.current.slice(historyDepthRef.current).reverse();
+      // React never animates updates made inside popstate itself.
+      setTimeout(() => closing.forEach(close => close()));
     };
     window.addEventListener('popstate', goBack);
     return () => window.removeEventListener('popstate', goBack);
@@ -957,7 +970,7 @@ export default function App() {
     <section className="summary"><button className="total-card" onClick={() => setStatsOpen('month')}><span>總計餘額 <i>›</i></span><strong><span className="desktop-value">{plainMoney(ledger.total)}</span><span className="mobile-value">{plainMoney(ledger.total)}</span></strong><small>{homeMetrics.map(id => { const metric = findHomeMetric(id); const value = metric.read(ledger); return <span className={`stat-line ${homeMetricTone(metric, value)}`} key={id}><b>{metric.label}</b><span>{plainMoney(value)}</span></span>; })}</small></button><article className="accounts"><h2>帳戶餘額</h2><div ref={accountRailRef}>{accounts.map(account => <button className={selectedAccount === account ? 'selected' : ''} key={account} onClick={() => { setSelectedAccount(account); setMobileView('add'); }}><span>{account}</span><b className={ledger.balances[account] < 0 ? 'negative' : ''}><span className="desktop-value">{plainMoney(ledger.balances[account])}</span><span className="mobile-value">{plainMoney(ledger.balances[account])}</span></b></button>)}<LedgerTotals ledger={ledger} categoryDefinitions={categoryDefinitions} onOpen={() => setStatsOpen('month')} /></div></article></section>
     <section className="workspace grid"><QuickTransactionForm accounts={accounts} categories={categories} transferCategories={transferCategories} preferences={preferences} selectedAccount={selectedAccount} onAccountChange={setSelectedAccount} onSave={addTransaction} /><div className="home-trend"><TrendChart rows={ledger.rows} cursorDate={today()} scope="month" categoryDefinitions={categoryDefinitions} onPick={date => { setStatsDate(date); setStatsOpen('month'); }} /></div><section id="transactions" className="recent-flow"><div className="section-heading"><div><h2>近期交易</h2><small>顯示 {recentRows.length}／共 {ledger.rows.length} 筆</small></div><button onClick={() => setStatsOpen('all')}>查看全部流水</button></div><FlowRows records={recentRows} onEdit={record => setEditing(record)} /><DesktopFlowLedger records={recentRows} rowDetails={ledger.rowDetails} onEdit={record => setEditing(record)} /></section></section>
     <nav className="mobile-nav" aria-label="手機導覽"><button className={mobileView === 'overview' ? 'active' : ''} onClick={() => setMobileView('overview')}>總覽</button><button className={mobileView === 'add' ? 'active' : ''} onClick={() => setMobileView('add')}>新增</button><button className={mobileView === 'transactions' ? 'active' : ''} onClick={() => setMobileView('transactions')}>交易</button><button className="mobile-settings" onClick={() => setSettingsOpen(true)} aria-label="設定"><GearIcon /><span>設定</span></button></nav>
-    {statsOpen && <StatsDialog initialMode={statsOpen} initialDate={statsDate || today()} ledger={ledger} accounts={allAccounts} categoryDefinitions={categoryDefinitions} onClose={() => { setStatsOpen(null); setStatsDate(''); }} onEdit={record => setEditing(record)} onSettings={() => setSettingsOpen(true)} />}{settingsOpen && <SettingsDialog onEditorChange={setCloseCatalogEditor} categoryDisplay={preferences.categoryDisplay === 'tiles' ? 'tiles' : 'default'} onCategoryDisplayChange={setCategoryDisplay} catalog={catalog} accountUsage={accountUsage} categoryUsage={categoryUsage} isEmpty={transactions.length === 0} driveConfigured={Boolean(CLIENT_ID)} autoSyncEnabled={Boolean(preferences.autoDriveSync)} syncInterval={preferences.autoDriveSync === false ? 'off' : String(syncIntervalHours)} onSyncIntervalChange={setDriveSyncInterval} backgroundSyncState={backgroundSyncState} onClose={() => setSettingsOpen(false)} onAddAccount={addAccount} onRenameAccount={renameAccount} onHideAccount={id => setAccountHidden(id, true)} onRestoreAccount={id => setAccountHidden(id, false)} onDeleteAccount={deleteAccount} onMoveAccount={(id, direction) => moveCatalogOrder('account', id, direction)} onAddCategory={addCategory} onUpdateCategory={updateCategory} onHideCategory={id => setCategoryHidden(id, true)} onRestoreCategory={id => setCategoryHidden(id, false)} onDeleteCategory={deleteCategory} onMoveCategory={(id, direction) => moveCatalogOrder('category', id, direction)} onBackup={() => downloadJson(backupPayload())} onRestoreFile={restoreLocalBackup} onSync={syncDrive} syncing={syncing} lastSynced={preferences.lastDriveSync} installer={installer} onInstall={installApp} updateReady={update} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} homeMetrics={homeMetrics} onToggleHomeMetric={toggleHomeMetric} onMoveHomeMetric={reorderHomeMetric} />}{editing && <EditDialog record={editing} accounts={accounts} categories={categories} onClose={() => setEditing(null)} onSave={saveEditedTransaction} onDelete={deleteTransaction} />}
+    {statsOpen && <ViewTransition default="none" enter="page-in" exit="page-out"><StatsDialog initialMode={statsOpen} initialDate={statsDate || today()} ledger={ledger} accounts={allAccounts} categoryDefinitions={categoryDefinitions} onClose={() => { setStatsOpen(null); setStatsDate(''); }} onEdit={record => setEditing(record)} onSettings={() => setSettingsOpen(true)} /></ViewTransition>}{settingsOpen && <ViewTransition default="none" enter="layer-in" exit="layer-out"><SettingsDialog onEditorChange={setCloseCatalogEditor} categoryDisplay={preferences.categoryDisplay === 'tiles' ? 'tiles' : 'default'} onCategoryDisplayChange={setCategoryDisplay} catalog={catalog} accountUsage={accountUsage} categoryUsage={categoryUsage} isEmpty={transactions.length === 0} driveConfigured={Boolean(CLIENT_ID)} autoSyncEnabled={Boolean(preferences.autoDriveSync)} syncInterval={preferences.autoDriveSync === false ? 'off' : String(syncIntervalHours)} onSyncIntervalChange={setDriveSyncInterval} backgroundSyncState={backgroundSyncState} onClose={() => setSettingsOpen(false)} onAddAccount={addAccount} onRenameAccount={renameAccount} onHideAccount={id => setAccountHidden(id, true)} onRestoreAccount={id => setAccountHidden(id, false)} onDeleteAccount={deleteAccount} onMoveAccount={(id, direction) => moveCatalogOrder('account', id, direction)} onAddCategory={addCategory} onUpdateCategory={updateCategory} onHideCategory={id => setCategoryHidden(id, true)} onRestoreCategory={id => setCategoryHidden(id, false)} onDeleteCategory={deleteCategory} onMoveCategory={(id, direction) => moveCatalogOrder('category', id, direction)} onBackup={() => downloadJson(backupPayload())} onRestoreFile={restoreLocalBackup} onSync={syncDrive} syncing={syncing} lastSynced={preferences.lastDriveSync} installer={installer} onInstall={installApp} updateReady={update} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} homeMetrics={homeMetrics} onToggleHomeMetric={toggleHomeMetric} onMoveHomeMetric={reorderHomeMetric} /></ViewTransition>}{editing && <ViewTransition default="none" enter="layer-in" exit="layer-out"><EditDialog record={editing} accounts={accounts} categories={categories} onClose={() => setEditing(null)} onSave={saveEditedTransaction} onDelete={deleteTransaction} /></ViewTransition>}
     {notice && <div className="toast" onAnimationEnd={() => setNotice('')}>{notice}</div>}
   </main>;
 }
