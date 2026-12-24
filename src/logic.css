@@ -19,8 +19,8 @@
 @media (pointer: fine) { html:has(.stats-dialog[open]) { overflow: hidden; } }
 .stats-content, .logs { flex: 1; min-height: 0; margin: 0 calc(-1 * var(--side)); padding: 0 var(--edge); }
 /* The bar sits on the edge of the panel, clear of the text, which stays in line with the headings. */
-.stats-content, .desktop-flow-ledger, .mobile-flow-records, .catalog-list, .recent-flow .flow-rows { padding-right: calc(var(--edge) - var(--bar)); scrollbar-gutter: stable; }
-.desktop-flow-ledger, .mobile-flow-records, .catalog-list, .recent-flow .flow-rows { margin-right: calc(-1 * var(--edge)); }
+.stats-content, .desktop-flow-ledger, .mobile-flow-records, .settings-section, .recent-flow .flow-rows { padding-right: calc(var(--edge) - var(--bar)); scrollbar-gutter: stable; }
+.desktop-flow-ledger, .mobile-flow-records, .recent-flow .flow-rows { margin-right: calc(-1 * var(--edge)); }
 .stats-header, .period-pager { flex: none; }
 /* Pages side by side; the tab highlight follows --page, set while scrolling. */
 .swipe { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -122,7 +122,7 @@
 .settings-tabs::before { inset-block: 7px; border-radius: 9px; background: #292b2d; }
 .settings-tabs button.active { color: #f2f3f3; }
 .settings-body { min-height: 0; display: flex; }
-.settings-section { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 14px; padding: 22px var(--edge) 24px; overflow: hidden; }
+.settings-section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding-block: 22px 24px; padding-left: var(--edge); overflow-y: auto; overscroll-behavior-y: contain; }
 .settings-section-heading { display: flex; align-items: center; justify-content: space-between; }
 .settings-section-heading h3 { margin: 0 0 4px; color: #f0f1f1; font-size: 16px; }
 .settings-section-heading p { margin: 0; color: var(--muted); font-size: 12px; }
@@ -137,7 +137,7 @@
 .catalog-add .fold { --fold-gap: 10px; grid-column: 1 / -1; }
 .catalog-edit-panel .fold { --fold-gap: 8px; }
 .catalog-add .stats-tag-field { display: grid; gap: 7px; color: #aeb2b5; font-size: 12px; font-weight: 700; }
-.catalog-list { min-height: 0; display: grid; align-content: start; gap: 8px; overflow-y: auto; overscroll-behavior-y: contain; }
+.catalog-list { display: grid; gap: 8px; }
 .catalog-item { position: relative; min-height: 64px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 10px 12px 10px 15px; border: 1px solid #303335; border-radius: 14px; background: #1b1c1e; cursor: default; user-select: none; -webkit-touch-callout: none; }
 .catalog-item.is-hidden { background: #171819; opacity: .78; }
 .catalog-item.is-sorting { border-color: #5875a8; background: #1d232c; box-shadow: inset 3px 0 0 #6c8fcf; }
@@ -172,21 +172,22 @@
 .catalog-edit-actions button { min-height: 44px; border: 1px solid #45494c; border-radius: 11px; background: transparent; color: #c6c9cb; font-weight: 700; }
 .catalog-edit-actions .primary { border: 0; background: var(--accent); color: #050505; }
 .catalog-edit-actions .primary:hover { background: #3c78ed; }
-.hidden-catalog { border-top: 1px solid #303335; padding-top: 10px; }
+/* Takes over the padding at the foot of the page, where it stays in reach while closed. */
+.hidden-catalog { margin-bottom: -24px; padding: 10px 0 24px; border-top: 1px solid #303335; background: #161718; }
+.hidden-catalog:not([open]) { position: sticky; bottom: -24px; }
 .hidden-catalog summary { cursor: pointer; color: #9ba0a3; font-size: 12px; font-weight: 700; }
 .hidden-catalog summary span { display: inline-grid; min-width: 20px; height: 20px; place-items: center; margin-left: 5px; border-radius: 10px; background: #2b2d2f; }
 .hidden-catalog { interpolate-size: allow-keywords; }
-.hidden-catalog::details-content { height: 0; opacity: 0; overflow-y: clip; transition: height .22s ease-out, opacity .22s ease-out, content-visibility .22s allow-discrete; }
+.hidden-catalog::details-content { height: 0; opacity: 0; overflow: clip; transition: height .22s ease-out, opacity .22s ease-out, content-visibility .22s allow-discrete; }
 .hidden-catalog[open]::details-content { height: auto; opacity: 1; }
+/* Full height at once, or there is nothing to scroll to yet. */
+.hidden-catalog:not(.metric-picker)[open]::details-content { transition-property: opacity, content-visibility; }
 .hidden-catalog > :not(summary) { margin-top: 9px; }
-.hidden-catalog > .catalog-list { max-height: 30dvh; }
-.home-settings { grid-template-rows: auto auto auto; align-content: start; overflow-y: auto; }
-.metric-choices { min-height: 0; display: flex; flex-wrap: wrap; align-content: start; gap: 7px; overflow-y: auto; overscroll-behavior-y: contain; }
+.metric-choices { display: flex; flex-wrap: wrap; gap: 7px; }
 .metric-choices button { min-height: 34px; padding: 6px 12px; border: 1px solid #3f4244; border-radius: 9px; background: transparent; color: #b8bcbe; font-size: 12px; font-weight: 650; }
 .metric-choices button:hover { border-color: #55585b; color: #e6e8e9; }
-.sync-settings { grid-template-rows: auto auto auto auto auto; align-content: start; overflow-y: auto; overscroll-behavior-y: contain; }
 .settings-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 18px; border: 1px solid #333638; border-radius: 16px; background: #1b1c1e; }
-.category-display-setting { margin: 22px var(--edge) 0; }
+.category-display-setting { margin-bottom: 8px; }
 .settings-card strong, .settings-card small { display: block; }
 .settings-card strong { margin-bottom: 5px; font-size: 14px; }
 .settings-card small { color: var(--muted); font-size: 12px; line-height: 1.5; }

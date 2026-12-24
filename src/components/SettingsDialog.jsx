@@ -1,4 +1,4 @@
-import { Fragment, ViewTransition, startTransition, useEffect, useRef, useState } from 'react';
+import { ViewTransition, startTransition, useEffect, useRef, useState } from 'react';
 import Fold from './Fold.jsx';
 import SwipePages from './SwipePages.jsx';
 import { findHomeMetric, homeMetricDefinitions, maxHomeMetrics } from '../lib/metrics.js';
@@ -42,7 +42,7 @@ function CatalogItem({ item, type, usage, sorting, canMoveUp, canMoveDown, onSta
   </article>;
 }
 
-function CatalogSection({ type, items, usage, onAdd, onEdit, onHide, onRestore, onDelete, onMove }) {
+function CatalogSection({ type, items, usage, onAdd, onEdit, onHide, onRestore, onDelete, onMove, children }) {
   const [name, setName] = useState('');
   const [investment, setInvestment] = useState(false);
   const [statsTag, setStatsTag] = useState(defaultStatsTag);
@@ -55,12 +55,17 @@ function CatalogSection({ type, items, usage, onAdd, onEdit, onHide, onRestore, 
     event.preventDefault();
     if (await onAdd(name, investment, statsTag)) { setName(''); setInvestment(false); setStatsTag(defaultStatsTag); }
   };
+  // Closed, this row waits at the foot of the page; its contents are below the list.
+  const reveal = ({ currentTarget }) => {
+    if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  };
   const noun = type === 'account' ? '帳戶' : '分類';
   const itemCard = (item, peers) => {
     const index = peers.findIndex(peer => peer.id === item.id);
     return <CatalogItem key={item.id} item={item} type={type} usage={usage[item.name] || 0} sorting={sortingId === item.id} canMoveUp={index > 0} canMoveDown={index < peers.length - 1} onStartSort={setSortingId} onEndSort={() => setSortingId(null)} onMove={onMove} onEdit={item => onEdit(type, item)} onHide={onHide} onRestore={onRestore} onDelete={onDelete} />;
   };
   return <section className="settings-section" aria-labelledby={`${type}-settings-title`}>
+    {children}
     <div className="settings-section-heading"><div><h3 id={`${type}-settings-title`}>{noun}管理</h3><p>共 {active.length} 個使用中{hidden.length ? `，${hidden.length} 個已隱藏` : ''} · 長按項目可調整順序</p></div></div>
     <form className="catalog-add" onSubmit={submit}>
       <label><span>新增{noun}</span><input value={name} onChange={event => setName(event.target.value)} placeholder={`輸入${noun}名稱`} maxLength="24" required /></label>
@@ -69,7 +74,7 @@ function CatalogSection({ type, items, usage, onAdd, onEdit, onHide, onRestore, 
       {type === 'category' && <Fold open={investment}>{() => <label className="stats-tag-field"><span>統計標籤文字</span><input value={statsTag} onChange={event => setStatsTag(event.target.value)} maxLength="6" placeholder={defaultStatsTag} /></label>}</Fold>}
     </form>
     <div className="catalog-list" ref={activeList} aria-label={`使用中的${noun}`}>{active.map(item => itemCard(item, active))}</div>
-    {hidden.length > 0 && <details className="hidden-catalog"><summary>已隱藏的{noun} <span>{hidden.length}</span></summary><div className="catalog-list" ref={hiddenList}>{hidden.map(item => itemCard(item, hidden))}</div></details>}
+    {hidden.length > 0 && <details className="hidden-catalog" onToggle={reveal}><summary>已隱藏的{noun} <span>{hidden.length}</span></summary><div className="catalog-list" ref={hiddenList}>{hidden.map(item => itemCard(item, hidden))}</div></details>}
   </section>;
 }
 
@@ -202,13 +207,13 @@ export default function SettingsDialog(props) {
       <div className="settings-body"><SwipePages index={page} onIndexChange={setPage} pages={[
         <HomeSection key="home" metrics={props.homeMetrics} onToggle={props.onToggleHomeMetric} onMove={props.onMoveHomeMetric} />,
         <CatalogSection key="accounts" type="account" items={props.catalog.accounts} usage={props.accountUsage} onAdd={props.onAddAccount} onEdit={beginEdit} onHide={props.onHideAccount} onRestore={props.onRestoreAccount} onDelete={props.onDeleteAccount} onMove={props.onMoveAccount} />,
-        <Fragment key="categories"><article className="settings-card category-display-setting">
+        <CatalogSection key="categories" type="category" items={props.catalog.categories} usage={props.categoryUsage} onAdd={props.onAddCategory} onEdit={beginEdit} onHide={props.onHideCategory} onRestore={props.onRestoreCategory} onDelete={props.onDeleteCategory} onMove={props.onMoveCategory}><article className="settings-card category-display-setting">
           <div><strong>分類項目顯示方式</strong><small>選擇新增交易時的分類樣式，方塊列可左右滑動。</small></div>
           <div className="category-display-options" role="group" aria-label="分類項目顯示方式">
             <button type="button" aria-pressed={props.categoryDisplay === 'default'} onClick={() => props.onCategoryDisplayChange('default')}>原本樣式</button>
             <button type="button" aria-pressed={props.categoryDisplay === 'tiles'} onClick={() => props.onCategoryDisplayChange('tiles')}>方塊列</button>
           </div>
-        </article><CatalogSection type="category" items={props.catalog.categories} usage={props.categoryUsage} onAdd={props.onAddCategory} onEdit={beginEdit} onHide={props.onHideCategory} onRestore={props.onRestoreCategory} onDelete={props.onDeleteCategory} onMove={props.onMoveCategory} /></Fragment>,
+        </article></CatalogSection>,
         <SyncSection key="sync" {...props} />,
       ]} /></div>
     </div>

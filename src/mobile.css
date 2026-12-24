@@ -335,8 +335,7 @@
   .settings-header { padding: 0 16px; }
   .settings-title > .gear-icon { width: 22px; height: 22px; }
   .settings-tabs { --pad: 14px; padding: 7px 14px; }
-  .settings-section { gap: 12px; padding: 18px var(--edge) 20px; }
-  .category-display-setting { margin-top: 18px; }
+  .settings-section { gap: 12px; padding-top: 18px; }
   .catalog-add { grid-template-columns: minmax(0, 1fr) 82px; padding: 12px; }
   .catalog-add > label:first-child { grid-column: 1 / -1; }
   .catalog-add .new-investment { grid-column: 1; }
