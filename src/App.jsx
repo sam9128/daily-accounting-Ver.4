@@ -1,5 +1,6 @@
-import { ViewTransition, memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ViewTransition, memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import SettingsDialog, { GearIcon } from './components/SettingsDialog.jsx';
+import Fold from './components/Fold.jsx';
 import SwipePages from './components/SwipePages.jsx';
 import useTimeline from './components/useTimeline.js';
 import { all, initializeDatabase, put, putMany, settingsObject } from './lib/db.js';
@@ -9,6 +10,7 @@ import { connectDrive, downloadBackup, hasFreshDriveToken, mergeTransactions, pr
 import { driveSyncDue as isDriveSyncDue, loadPreferences, savePreferences } from './lib/preferences.js';
 import { findHomeMetric, homeMetricTone, maxHomeMetrics, moveHomeMetric, normalizeHomeMetrics } from './lib/metrics.js';
 import { applyUpdate, checkForUpdate } from './lib/updates.js';
+import { play, useGlide } from './lib/motion.js';
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 const plainMoney = value => new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 }).format(value);
@@ -69,12 +71,15 @@ const otherUse = '*';
 function QuickTransactionForm({ accounts, categories, transferCategories, preferences, selectedAccount, onAccountChange, onSave }) {
   const [form, setForm] = useState(() => blankForm(preferences, accounts, categories));
   const [transferTo, setTransferTo] = useState('');
+  const [outcome, setOutcome] = useState({ count: 0 });
+  const sendRef = useRef(null);
   const expenseRef = useRef(null);
   const savingRef = useRef(false);
   const targets = accounts.filter(account => account !== form.account);
   const target = transferTo === otherUse || targets.includes(transferTo) ? transferTo : '';
   const isTransfer = transferCategories.includes(form.category);
   const singleAmount = isTransfer && target !== otherUse;
+  const fields = useGlide(`${isTransfer} ${singleAmount}`);
   useEffect(() => setForm(current => ({ ...current, account: accounts.includes(current.account) ? current.account : accounts[0] })), [accounts]);
   useEffect(() => setForm(current => ({ ...current, category: categories.includes(current.category) ? current.category : categories[0] })), [categories]);
   useEffect(() => { if (selectedAccount) setForm(current => ({ ...current, account: selectedAccount })); }, [selectedAccount]);
@@ -83,13 +88,20 @@ function QuickTransactionForm({ accounts, categories, transferCategories, prefer
     setForm(current => ({ ...current, [name]: value }));
     if (name === 'account') onAccountChange(value);
   };
+  const show = state => setOutcome(({ count }) => ({ count: count + 1, state }));
+  const refuse = () => {
+    show('failed');
+    play(sendRef.current, { translate: ['0', '-9px', '9px', '-6px', '6px', '0'] }, { duration: 380 });
+  };
   const submit = async event => {
     event.preventDefault();
     // A second tap while the first is still being stored would book it twice.
     if (savingRef.current) return;
     savingRef.current = true;
     const saved = await onSave(singleAmount ? { ...form, reason: `轉${target}`, income: form.expense } : form).finally(() => { savingRef.current = false; });
-    if (saved) setForm(current => ({ ...blankForm({ ...preferences, lastAccount: current.account, lastCategory: current.category }, accounts, categories), account: current.account, category: current.category }));
+    if (!saved) { refuse(); return; }
+    show('sent');
+    setForm(current => ({ ...blankForm({ ...preferences, lastAccount: current.account, lastCategory: current.category }, accounts, categories), account: current.account, category: current.category }));
   };
   // Enter walks the tail of the form: 原因 hands over to 支出, and either
   // amount field sends the transaction.
@@ -103,7 +115,7 @@ function QuickTransactionForm({ accounts, categories, transferCategories, prefer
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
   };
-  return <form className={`quick-form${preferences.categoryDisplay === 'tiles' ? ' category-display-tiles' : ''}`} onSubmit={submit}>
+  return <form ref={fields} className={`quick-form${preferences.categoryDisplay === 'tiles' ? ' category-display-tiles' : ''}`} onSubmit={submit} onInvalidCapture={refuse}>
     <div className="form-heading"><h2>新增交易</h2></div>
     <label>日期<input name="date" type="date" value={form.date} onChange={change} required /></label>
     <label>帳戶<select name="account" value={form.account} onChange={change}>{accounts.map(account => <option key={account}>{account}</option>)}</select></label>
@@ -123,7 +135,7 @@ function QuickTransactionForm({ accounts, categories, transferCategories, prefer
     <label className="expense">支出 AMOUNT<input ref={expenseRef} name="expense" inputMode="decimal" type="number" min="0" step="any" value={form.expense} onChange={change} onKeyDown={submitOnEnter} enterKeyHint="send" placeholder="− 0" /></label>
     <label className="income">收入 AMOUNT<input name="income" inputMode="decimal" type="number" min="0" step="any" value={form.income} onChange={change} onKeyDown={submitOnEnter} enterKeyHint="send" placeholder="＋ 0" /></label>
     </>}
-    <button className="primary" type="submit">確認送出 <span>↗</span></button>
+    <button ref={sendRef} className="primary send" type="submit"><span className={outcome.state} key={outcome.count}><b>確認送出</b><b aria-hidden="true">{outcome.state === 'failed' ? '✕ 未送出' : '✓ 已送出'}</b></span></button>
   </form>;
 }
 
@@ -190,8 +202,9 @@ function FlowRow({ record, onEdit, variant = 'card', details }) {
 }
 
 function FlowRows({ records, onEdit, showHint = true }) {
+  const list = useGlide(records);
   if (!records.length) return <div className="empty-state">目前沒有符合條件的流水。</div>;
-  return <>{showHint && <div className="flow-edit-hint">長按一筆流水即可修改</div>}<div className="flow-rows">{records.map(record => <FlowRow record={record} onEdit={onEdit} key={record.id} />)}</div></>;
+  return <>{showHint && <div className="flow-edit-hint">長按一筆流水即可修改</div>}<div className="flow-rows" ref={list}>{records.map(record => <FlowRow record={record} onEdit={onEdit} key={record.id} />)}</div></>;
 }
 
 function LedgerTotals({ ledger, categoryDefinitions, onOpen }) {
@@ -201,13 +214,14 @@ function LedgerTotals({ ledger, categoryDefinitions, onOpen }) {
     // as a positive holding rather than the expense the ledger recorded.
     const total = ledger.categoryTotals[item.name] || 0;
     const value = item.investment ? asHolding(total) : total;
-    return <button className="ledger-total" type="button" onClick={onOpen} key={item.id}><span>{item.name}</span><b className={value < 0 ? 'negative' : ''}>{plainMoney(value)}</b></button>;
+    return <button className="ledger-total" type="button" onClick={onOpen} key={item.id}><span>{item.name}</span><b className={`value-in${value < 0 ? ' negative' : ''}`} key={value}>{plainMoney(value)}</b></button>;
   });
 }
 
 function DesktopFlowLedger({ records, rowDetails, onEdit }) {
+  const list = useGlide(records);
   if (!records.length) return <div className="desktop-flow-ledger"><div className="empty-state">目前沒有符合條件的流水。</div></div>;
-  return <div className="desktop-flow-ledger"><div className="desktop-flow-head"><span>日期</span><span>帳戶</span><span>分類</span><span>原因</span><span>支出</span><span>收入</span><span>帳戶餘額</span><span>總額</span></div><div>{records.map(record => <FlowRow record={record} details={rowDetails[record.id]} onEdit={onEdit} variant="ledger" key={record.id} />)}</div></div>;
+  return <div className="desktop-flow-ledger"><div className="desktop-flow-head"><span>日期</span><span>帳戶</span><span>分類</span><span>原因</span><span>支出</span><span>收入</span><span>帳戶餘額</span><span>總額</span></div><div className="desktop-flow-rows" ref={list}>{records.map(record => <FlowRow record={record} details={rowDetails[record.id]} onEdit={onEdit} variant="ledger" key={record.id} />)}</div></div>;
 }
 
 function AssetTrendChart({ rows, accounts, categoryDefinitions, items }) {
@@ -294,7 +308,7 @@ const AssetsView = memo(function AssetsView({ ledger, accounts, categoryDefiniti
             <b className={item.value < 0 ? 'negative' : ''}>{plainMoney(item.value)}</b>
             <small>{item.value > 0 && heldTotal ? `${(item.value / heldTotal * 100).toFixed(1)}%` : item.label}</small>
           </button>
-          {expanded === item.key && <div className="category-details"><FlowRows records={rowsOf(item)} onEdit={onEdit} showHint={false} /></div>}
+          <Fold open={expanded === item.key}>{() => <div className="category-details"><FlowRows records={rowsOf(item)} onEdit={onEdit} showHint={false} /></div>}</Fold>
         </div>)}
     </div>
     {ledger.rows.length > 0 && <AssetTrendChart rows={ledger.rows} accounts={accounts} categoryDefinitions={categoryDefinitions} items={items} />}
@@ -347,7 +361,12 @@ const PeriodView = memo(function PeriodView({ scope, stats, rows, cursorDate, on
     goTo(date.toLocaleDateString('sv-SE'));
     // Not a view transition: those drop taps while they start, and this button
     // is tapped in quick succession.
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) content.current.animate({ opacity: [.25, 1], translate: [`${direction * 32}px`, '0px'] }, { duration: 180, easing: 'ease-out' });
+    play(content.current, { opacity: [.25, 1], translate: [`${direction * 32}px`, '0px'] }, { duration: 180 });
+  };
+  // The bar that was tapped stays put; only what it changed fades in.
+  const pick = date => {
+    goTo(date);
+    if (date.slice(0, key) !== cursorDate.slice(0, key)) content.current.querySelectorAll(':scope > :not(.trend)').forEach(part => play(part, { opacity: [.15, 1] }, { duration: 220 }));
   };
   const expenseCategories = categoryDefinitions.filter(item => !item.investment && !item.systemRole && (!item.hidden || Math.abs(stats.values[item.name]) > 0));
   const investments = categoryDefinitions.filter(item => item.investment && (!item.hidden || Math.abs(stats.investments[item.name]) > 0));
@@ -362,10 +381,10 @@ const PeriodView = memo(function PeriodView({ scope, stats, rows, cursorDate, on
   }).join(', ');
   const entry = (item, mark, amount, note) => <div className="stat-entry" key={item.id}>
     <button className="stat-row" aria-expanded={expanded === item.name} onClick={() => toggle(item.name)}>{mark}<span>{item.name}</span>{amount}<small>{note}</small></button>
-    {expanded === item.name && <div className="category-details"><FlowRows records={rows.filter(record => record.category === item.name && record.date.slice(0, key) === cursorDate.slice(0, key)).reverse()} onEdit={onEdit} showHint={false} /></div>}
+    <Fold open={expanded === item.name}>{() => <div className="category-details"><FlowRows records={rows.filter(record => record.category === item.name && record.date.slice(0, key) === cursorDate.slice(0, key)).reverse()} onEdit={onEdit} showHint={false} /></div>}</Fold>
   </div>;
   return <>
-    <div className="period-pager"><button onClick={() => movePeriod(-1)}>上一{unit}</button><strong>{name(target.getFullYear(), target.getMonth() + 1, target.getDate())}</strong><button onClick={() => movePeriod(1)}>下一{unit}</button></div>
+    <div className="period-pager"><button onClick={() => movePeriod(-1)}>上一{unit}</button><strong className="value-in" key={cursorDate.slice(0, key)}>{name(target.getFullYear(), target.getMonth() + 1, target.getDate())}</strong><button onClick={() => movePeriod(1)}>下一{unit}</button></div>
     <section className="stats-content" ref={content}>
       <div className="stats-overview">
         <div className="donut" style={{ background: totalSpent ? `conic-gradient(${chart})` : '#292929' }}><div><span>支出</span><strong>{plainMoney(totalSpent)}</strong></div></div>
@@ -376,7 +395,7 @@ const PeriodView = memo(function PeriodView({ scope, stats, rows, cursorDate, on
         {investments.map((item, index) => entry(item, <i style={{ backgroundColor: investmentColors[index % investmentColors.length] }}></i>, <b className={stats.investments[item.name] > 0 ? 'negative' : ''}>{plainMoney(asHolding(stats.investments[item.name]))}</b>, item.statsTag || defaultStatsTag))}
         {transfers.map(item => entry(item, <i className="transfer-color"></i>, <b>{plainMoney(stats.transferTotal)}</b>, '轉帳'))}
       </section>
-      <TrendChart rows={rows} cursorDate={cursorDate} scope={scope} categoryDefinitions={categoryDefinitions} onPick={goTo} />
+      <TrendChart rows={rows} cursorDate={cursorDate} scope={scope} categoryDefinitions={categoryDefinitions} onPick={pick} />
     </section>
   </>;
 });
@@ -407,11 +426,13 @@ const FlowView = memo(function FlowView({ ledger, accounts, categoryDefinitions,
   // added well before the scroll reaches the last one.
   const [limit, setLimit] = useState(100);
   useEffect(() => setLimit(100), [account, category, query]);
+  const section = useRef(null);
+  useLayoutEffect(() => { play(section.current.lastElementChild, { opacity: [.3, 1] }, { duration: 180 }); }, [account, category, query]);
   const records = visible.slice(0, limit);
   const extend = ({ target }) => {
     if (limit < visible.length && target.scrollHeight - target.scrollTop - target.clientHeight < 3000) setLimit(limit + 200);
   };
-  return <section className="logs" onScrollCapture={extend}>
+  return <section className="logs" ref={section} onScrollCapture={extend}>
     <div className="filters"><input className="log-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="查詢流水" aria-label="查詢流水" /><select value={account} onChange={event => setAccount(event.target.value)}><option value="all">所有帳戶</option>{accounts.map(item => <option key={item}>{item}</option>)}</select><select value={category} onChange={event => setCategory(event.target.value)}><option value="all">所有分類</option>{categoryDefinitions.map(item => <option key={item.id}>{item.name}</option>)}</select></div>
     {showTable
       ? <DesktopFlowLedger records={records} rowDetails={ledger.rowDetails} onEdit={onEdit} />
@@ -768,12 +789,18 @@ export default function App() {
     if (!num(values.expense) && !num(values.income)) { setNotice('請填入支出或收入。'); return false; }
     const authorization = authorizeAutoSync();
     const record = { id: crypto.randomUUID(), sequence: Math.max(0, ...transactions.map(item => item.sequence || 0)) + 1, ...values, expense: num(values.expense), income: num(values.income), updatedAt: new Date().toISOString(), revision: 1, deleted: false };
-    await put('transactions', record);
+    try {
+      await put('transactions', record);
+    } catch {
+      setNotice('這台裝置無法寫入，這筆沒有記入，請再試一次。');
+      return false;
+    }
     const localRecords = [...transactions, record];
     setTransactions(localRecords);
     const next = { ...preferences, lastAccount: values.account, lastCategory: values.category };
     setPreferences(next); savePreferences(next);
-    setNotice(authorization ? '已儲存到這台裝置，正在同步…' : '已儲存到這台裝置。');
+    // The button itself says it was sent; a message would only cover it on a phone.
+    setNotice(authorization ? '已儲存到這台裝置，正在同步…' : '');
     setMobileView('add');
     runAutoSync(authorization, localRecords);
     return true;
@@ -967,10 +994,10 @@ export default function App() {
   const recentRows = ledger.rows.slice(-30).reverse();
   return <main className={`view-${mobileView}`} style={{ '--home-metric-rows': String(homeMetrics.length) }}>
     {update && <div className="update">已有新版可用。<button onClick={() => applyUpdate()}>立即更新</button></div>}
-    <section className="summary"><button className="total-card" onClick={() => setStatsOpen('month')}><span>總計餘額 <i>›</i></span><strong><span className="desktop-value">{plainMoney(ledger.total)}</span><span className="mobile-value">{plainMoney(ledger.total)}</span></strong><small>{homeMetrics.map(id => { const metric = findHomeMetric(id); const value = metric.read(ledger); return <span className={`stat-line ${homeMetricTone(metric, value)}`} key={id}><b>{metric.label}</b><span>{plainMoney(value)}</span></span>; })}</small></button><article className="accounts"><h2>帳戶餘額</h2><div ref={accountRailRef}>{accounts.map(account => <button className={selectedAccount === account ? 'selected' : ''} key={account} onClick={() => { setSelectedAccount(account); setMobileView('add'); }}><span>{account}</span><b className={ledger.balances[account] < 0 ? 'negative' : ''}><span className="desktop-value">{plainMoney(ledger.balances[account])}</span><span className="mobile-value">{plainMoney(ledger.balances[account])}</span></b></button>)}<LedgerTotals ledger={ledger} categoryDefinitions={categoryDefinitions} onOpen={() => setStatsOpen('month')} /></div></article></section>
+    <section className="summary"><button className="total-card" onClick={() => setStatsOpen('month')}><span>總計餘額 <i>›</i></span><strong className="value-in" key={ledger.total}><span className="desktop-value">{plainMoney(ledger.total)}</span><span className="mobile-value">{plainMoney(ledger.total)}</span></strong><small>{homeMetrics.map(id => { const metric = findHomeMetric(id); const value = metric.read(ledger); return <span className={`stat-line ${homeMetricTone(metric, value)}`} key={id}><b>{metric.label}</b><span className="value-in" key={value}>{plainMoney(value)}</span></span>; })}</small></button><article className="accounts"><h2>帳戶餘額</h2><div ref={accountRailRef}>{accounts.map(account => <button className={selectedAccount === account ? 'selected' : ''} key={account} onClick={() => { setSelectedAccount(account); setMobileView('add'); }}><span>{account}</span><b className={`value-in${ledger.balances[account] < 0 ? ' negative' : ''}`} key={ledger.balances[account]}><span className="desktop-value">{plainMoney(ledger.balances[account])}</span><span className="mobile-value">{plainMoney(ledger.balances[account])}</span></b></button>)}<LedgerTotals ledger={ledger} categoryDefinitions={categoryDefinitions} onOpen={() => setStatsOpen('month')} /></div></article></section>
     <section className="workspace grid"><QuickTransactionForm accounts={accounts} categories={categories} transferCategories={transferCategories} preferences={preferences} selectedAccount={selectedAccount} onAccountChange={setSelectedAccount} onSave={addTransaction} /><div className="home-trend"><TrendChart rows={ledger.rows} cursorDate={today()} scope="month" categoryDefinitions={categoryDefinitions} onPick={date => { setStatsDate(date); setStatsOpen('month'); }} /></div><section id="transactions" className="recent-flow"><div className="section-heading"><div><h2>近期交易</h2><small>顯示 {recentRows.length}／共 {ledger.rows.length} 筆</small></div><button onClick={() => setStatsOpen('all')}>查看全部流水</button></div><FlowRows records={recentRows} onEdit={record => setEditing(record)} /><DesktopFlowLedger records={recentRows} rowDetails={ledger.rowDetails} onEdit={record => setEditing(record)} /></section></section>
     <nav className="mobile-nav" aria-label="手機導覽"><button className={mobileView === 'overview' ? 'active' : ''} onClick={() => setMobileView('overview')}>總覽</button><button className={mobileView === 'add' ? 'active' : ''} onClick={() => setMobileView('add')}>新增</button><button className={mobileView === 'transactions' ? 'active' : ''} onClick={() => setMobileView('transactions')}>交易</button><button className="mobile-settings" onClick={() => setSettingsOpen(true)} aria-label="設定"><GearIcon /><span>設定</span></button></nav>
     {statsOpen && <ViewTransition default="none" enter="page-in" exit="page-out"><StatsDialog initialMode={statsOpen} initialDate={statsDate || today()} ledger={ledger} accounts={allAccounts} categoryDefinitions={categoryDefinitions} onClose={() => { setStatsOpen(null); setStatsDate(''); }} onEdit={record => setEditing(record)} onSettings={() => setSettingsOpen(true)} /></ViewTransition>}{settingsOpen && <ViewTransition default="none" enter="layer-in" exit="layer-out"><SettingsDialog onEditorChange={setCloseCatalogEditor} categoryDisplay={preferences.categoryDisplay === 'tiles' ? 'tiles' : 'default'} onCategoryDisplayChange={setCategoryDisplay} catalog={catalog} accountUsage={accountUsage} categoryUsage={categoryUsage} isEmpty={transactions.length === 0} driveConfigured={Boolean(CLIENT_ID)} autoSyncEnabled={Boolean(preferences.autoDriveSync)} syncInterval={preferences.autoDriveSync === false ? 'off' : String(syncIntervalHours)} onSyncIntervalChange={setDriveSyncInterval} backgroundSyncState={backgroundSyncState} onClose={() => setSettingsOpen(false)} onAddAccount={addAccount} onRenameAccount={renameAccount} onHideAccount={id => setAccountHidden(id, true)} onRestoreAccount={id => setAccountHidden(id, false)} onDeleteAccount={deleteAccount} onMoveAccount={(id, direction) => moveCatalogOrder('account', id, direction)} onAddCategory={addCategory} onUpdateCategory={updateCategory} onHideCategory={id => setCategoryHidden(id, true)} onRestoreCategory={id => setCategoryHidden(id, false)} onDeleteCategory={deleteCategory} onMoveCategory={(id, direction) => moveCatalogOrder('category', id, direction)} onBackup={() => downloadJson(backupPayload())} onRestoreFile={restoreLocalBackup} onSync={syncDrive} syncing={syncing} lastSynced={preferences.lastDriveSync} installer={installer} onInstall={installApp} updateReady={update} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} homeMetrics={homeMetrics} onToggleHomeMetric={toggleHomeMetric} onMoveHomeMetric={reorderHomeMetric} /></ViewTransition>}{editing && <ViewTransition default="none" enter="layer-in" exit="layer-out"><EditDialog record={editing} accounts={accounts} categories={categories} onClose={() => setEditing(null)} onSave={saveEditedTransaction} onDelete={deleteTransaction} /></ViewTransition>}
-    {notice && <div className="toast" onAnimationEnd={() => setNotice('')}>{notice}</div>}
+    {notice && <div className="toast" key={notice} onAnimationEnd={() => setNotice('')}>{notice}</div>}
   </main>;
 }

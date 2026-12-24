@@ -261,9 +261,12 @@
   .toast {
     left: 14px;
     right: 14px;
-    bottom: 66px;
+    bottom: max(14px, env(safe-area-inset-bottom));
     text-align: center;
   }
+
+  /* Above the keyboard is where the fields and the button are. */
+  html.keyboard-open .toast { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
 
   .update {
     left: 14px;
