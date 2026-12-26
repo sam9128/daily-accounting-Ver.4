@@ -203,12 +203,14 @@
 
   .quick-form .primary {
     min-height: 64px;
-    margin-top: 2px;
     border-radius: 16px;
     font-size: 16px;
     background: #2f6de8;
     color: #050505;
   }
+
+  .send-row { margin-top: 2px; }
+  .undo { border-radius: 16px; font-size: 15px; }
 
   /* dvh ignores the on-screen keyboard, so the page stays a full viewport tall
      and scrolls into dead space below the fields. Size it to content instead,
@@ -279,18 +281,19 @@
   .stats-dialog { --side: 14px; }
   .stats-header {
     height: 62px;
-    grid-template-columns: 36px minmax(0, 1fr) 42px;
-    gap: 8px;
+    grid-template-columns: 40px minmax(0, 1fr) 42px;
+    gap: 6px;
   }
   .stats-header h2 { display: none; }
-  .stats-close { width: 36px; height: 36px; }
+  .stats-close { width: 40px; height: 40px; }
   .mode-tabs { grid-column: 2; width: 100%; justify-self: stretch; }
+  .mode-tabs button { min-height: 40px; padding: 0; white-space: nowrap; }
   .stats-settings {
     grid-column: 3;
     display: grid !important;
     place-items: center;
     width: 42px;
-    height: 36px;
+    height: 42px;
     padding: 0;
     border: 1px solid #393c3e;
     border-radius: 10px;
@@ -302,20 +305,25 @@
     grid-template-columns: 76px minmax(0, 1fr) 76px;
   }
   .period-pager strong { font-size: 14px; letter-spacing: .03em; }
-  .period-pager button { min-height: 34px; font-size: 12px; }
+  .period-pager button { min-height: 40px; font-size: 12px; }
   .stats-content {
     display: block;
     overflow-y: auto;
     padding-top: 20px;
   }
   .investment-stats { grid-column: auto; margin-top: 14px; }
-  .stats-overview { display: block; }
+  .stats-overview { grid-template-columns: min(164px, 44vw) minmax(0, 1fr); gap: 14px; align-items: center; margin-bottom: 18px; }
   .trend-rail { scrollbar-width: none; }
-  .donut { width: min(250px, 66vw); margin: 0 auto 20px; }
-  .donut strong { font-size: 30px; }
-  .stat-summaries { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 22px; }
-  .stat-summaries article { min-height: 88px; padding: 14px; text-align: center; }
-  .stat-summaries strong { font-size: 20px; }
+  .donut { width: 100%; }
+  .donut > div { width: 70%; }
+  .donut strong { font-size: 21px; }
+  .stat-summaries { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .stat-summaries article { min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; padding: 8px 13px; }
+  .stat-summaries .versus { order: 0; grid-column: auto; padding: 8px 13px; }
+  .stat-summaries strong, .stat-summaries .versus strong { margin-left: auto; font-size: 18px; }
+  .idle-toggle { width: 100%; min-height: 46px; padding: 0 2px; border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 650; text-align: left; }
+  .idle-toggle::before { content: '▸'; display: inline-block; margin-right: 8px; font-size: 15px; line-height: 1; transition: rotate .2s ease-out; }
+  .idle-toggle[aria-expanded="true"]::before { rotate: 90deg; }
   .stat-row { min-height: 52px; grid-template-columns: 5px fit-content(50%) minmax(0, 1fr) 58px; gap: 11px; }
   .stat-row b { font-size: 14px; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 14px; }
@@ -323,7 +331,7 @@
   .flow-query-summary,
   .desktop-flow-ledger,
   .desktop-flow-hint { display: none; }
-  .mobile-flow-records { display: block; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+  .mobile-flow-records { display: block; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scroll-padding-top: 40px; }
   .logs .flow-row { grid-template-columns: minmax(0, 1fr) 110px; }
   .flow-row { min-height: 82px; padding: 12px 3px; }
   .flow-amounts small { grid-template-columns: 28px 1fr; font-size: 12px; }
@@ -331,7 +339,10 @@
   .edit-dialog form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .edit-actions { grid-template-columns: 1fr; }
   .settings-dialog { --edge: 14px; inset: 0; width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
-  .settings-shell { grid-template-rows: 66px 50px minmax(0, 1fr); }
+  .settings-shell { grid-template-rows: 66px 55px minmax(0, 1fr); }
+  .settings-close { width: 42px; height: 42px; }
+  .metric-choices button { min-height: 40px; }
+  .settings-card .sync-interval select { height: 42px; }
   .settings-header { padding: 0 16px; }
   .settings-title > .gear-icon { width: 22px; height: 22px; }
   .settings-tabs { --pad: 14px; padding: 7px 14px; }
@@ -342,7 +353,7 @@
   .catalog-add .primary { grid-column: 2; }
   .catalog-item { grid-template-columns: minmax(0, 1fr) auto; gap: 9px; padding: 11px 10px 11px 13px; }
   .catalog-actions { grid-column: 2; grid-row: 1; flex-direction: row; }
-  .catalog-actions button { min-width: 54px; padding-inline: 8px; }
+  .catalog-actions button { min-width: 54px; min-height: 40px; padding-inline: 8px; }
   .catalog-edit-layer { place-items: end center; padding: 12px 12px max(12px, env(safe-area-inset-bottom)); background: #08090ae8; }
   .catalog-edit-panel { width: 100%; padding: 19px 16px 16px; border-radius: 20px; }
   .catalog-edit-panel > p { margin-top: 16px; }

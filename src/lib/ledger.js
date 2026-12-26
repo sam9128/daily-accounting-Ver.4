@@ -16,12 +16,14 @@ const sameText = (left, right) => normalized(left) === normalized(right);
 // starts with 轉 (轉蛋, 轉接頭) is an ordinary entry.
 export const isTransferTo = (record, account) => sameText(record.reason, `轉${account}`);
 
+export const isAccountTransfer = (record, accounts) => accounts.some(account => !sameText(account, record.account) && isTransferTo(record, account));
+
 // A transfer leaves one account and enters another, so both columns carry the
 // amount; with only one filled the grand total would drift.
 export function completeTransfer(values, accounts) {
   const expense = num(values.expense);
   const income = num(values.income);
-  if ((expense && income) || !accounts.some(account => !sameText(account, values.account) && isTransferTo(values, account))) return values;
+  if ((expense && income) || !isAccountTransfer(values, accounts)) return values;
   return { ...values, expense: expense || income, income: income || expense };
 }
 
@@ -73,7 +75,7 @@ const periodStart = {
   month: ({ year, month }) => isoDate(year, month, 1),
   year: ({ year }) => isoDate(year, 1, 1),
 };
-const stepBy = (date, scope, amount) => {
+export const stepBy = (date, scope, amount) => {
   const { year, month, day } = dateParts(date);
   const moved = scope === 'day' ? new Date(year, month - 1, day + amount) : scope === 'month' ? new Date(year, month - 1 + amount, 1) : new Date(year + amount, 0, 1);
   return isoDate(moved.getFullYear(), moved.getMonth() + 1, moved.getDate());
@@ -149,6 +151,18 @@ export function calculate(transactions, accounts = defaultAccounts, targetDate =
     month: periodStats(rows, targetDate, 'month', categoryDefinitions),
     year: periodStats(rows, targetDate, 'year', categoryDefinitions)
   };
+}
+
+// Spending in the period before, up to the same point while this one is still
+// running: half a month says nothing next to a whole one. Null without records.
+export function earlierSpending(rows, targetDate, scope, categoryDefinitions, today = localToday()) {
+  const length = { day: 10, month: 7, year: 4 }[scope];
+  const before = stepBy(targetDate, scope, -1);
+  const running = targetDate.slice(0, length) === today.slice(0, length);
+  const earlier = rows.filter(row => row.date.slice(0, length) === before.slice(0, length));
+  if (!earlier.length) return null;
+  const { values } = periodStats(earlier.filter(row => !running || row.date.slice(length) <= today.slice(length)), before, scope, categoryDefinitions);
+  return { running, spent: Object.values(values).reduce((sum, value) => sum + Math.abs(value), 0) };
 }
 
 // Account balances plus what is still held in investments, which the ledger

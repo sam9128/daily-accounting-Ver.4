@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { assetTrend, calculate, categories, completeTransfer, defaultAccounts, defaultCategoryDefinitions, trend } from '../src/lib/ledger.js';
+import { assetTrend, calculate, categories, completeTransfer, defaultAccounts, defaultCategoryDefinitions, earlierSpending, isAccountTransfer, trend } from '../src/lib/ledger.js';
 
 // Public-safe synthetic records cover the formulas without embedding private history.
 const transactions = [
@@ -77,5 +77,18 @@ const assets = assetTrend([
 assert.deepEqual(assets.map(month => [month.date, month.value, month.parts['account:郵局存款'], month.parts['category:0050']]), [
   ['2026-05-01', 1000, 1000, 0], ['2026-06-01', 1000, 600, 400], ['2026-07-01', 900, 500, 400],
 ]);
+
+assert.equal(isAccountTransfer({ account: '零用金', reason: '轉line bank' }, defaultAccounts), true);
+assert.equal(isAccountTransfer({ account: '零用金', reason: '轉零用金' }, defaultAccounts), false);
+assert.equal(isAccountTransfer({ account: '零用金', reason: '轉蛋' }, defaultAccounts), false);
+
+const spending = [['2026-06-10', 100], ['2026-06-25', 400], ['2025-07-10', 30], ['2025-12-01', 70], ['2026-07-19', 9]].map(([date, expense]) => ({ date, expense, income: 0, category: '食' }));
+const before = (date, scope) => earlierSpending(spending, date, scope, defaultCategoryDefinitions, '2026-07-20');
+assert.deepEqual(before('2026-07-20', 'month'), { running: true, spent: 100 });
+assert.deepEqual(before('2026-07-01', 'month'), { running: true, spent: 100 });
+assert.deepEqual(before('2026-07-20', 'year'), { running: true, spent: 30 });
+assert.deepEqual(before('2026-07-20', 'day'), { running: true, spent: 9 });
+assert.equal(before('2026-06-15', 'month'), null);
+assert.deepEqual(earlierSpending(spending, '2026-07-31', 'month', defaultCategoryDefinitions, '2026-09-01'), { running: false, spent: 500 });
 
 console.log('Ledger formula validation passed with privacy-safe synthetic transactions.');

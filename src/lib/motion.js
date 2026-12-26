@@ -12,7 +12,8 @@ export function useGlide(items) {
   const places = useRef(null);
   useLayoutEffect(() => {
     const before = places.current;
-    const rows = list.current ? [...list.current.children].filter(row => !row.inert) : [];
+    // A heading that is stuck to the top reports that place, not its own.
+    const rows = list.current ? [...list.current.children].filter(row => !row.inert && !row.matches('.flow-day')) : [];
     const after = new Map(rows.map(row => [row, { left: row.offsetLeft, top: row.offsetTop, width: row.offsetWidth }]));
     places.current = after;
     if (!before) return;
