@@ -137,13 +137,6 @@ h2 { margin: 0; color: #ededed; font-size: 16px; line-height: 1.35; }
 .quick-form .income, .edit-dialog .income { color: var(--income-muted); }
 .quick-form .transfer-amount { color: #afb3b6; }
 .quick-form .expense input, .quick-form .income input { height: 56px; font-size: 22px; font-weight: 750; }
-.date-field { position: relative; }
-.day-picks { position: absolute; top: -6px; right: 0; display: flex; gap: 2px; }
-.day-picks button { position: relative; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 650; }
-.day-picks button::after { content: ''; position: absolute; inset: -10px -1px -3px; }
-.day-picks button:hover { color: var(--text); }
-.day-picks button[aria-pressed="true"] { background: #2b2f36; color: var(--text); }
-.quick-form .other-day input { border-color: #a78a3f; }
 .quick-categories { grid-column: 1 / -1; display: none; gap: 8px; align-content: start; }
 .quick-categories > span { color: var(--muted); font-size: 12px; font-weight: 650; }
 .quick-categories > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }

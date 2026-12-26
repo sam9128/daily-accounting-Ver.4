@@ -75,7 +75,7 @@ const periodStart = {
   month: ({ year, month }) => isoDate(year, month, 1),
   year: ({ year }) => isoDate(year, 1, 1),
 };
-export const stepBy = (date, scope, amount) => {
+const stepBy = (date, scope, amount) => {
   const { year, month, day } = dateParts(date);
   const moved = scope === 'day' ? new Date(year, month - 1, day + amount) : scope === 'month' ? new Date(year, month - 1 + amount, 1) : new Date(year + amount, 0, 1);
   return isoDate(moved.getFullYear(), moved.getMonth() + 1, moved.getDate());

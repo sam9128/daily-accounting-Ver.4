@@ -5,7 +5,7 @@ import SwipePages from './components/SwipePages.jsx';
 import useTimeline from './components/useTimeline.js';
 import { all, initializeDatabase, put, putMany, settingsObject } from './lib/db.js';
 import { alignTransactionsToCatalog, catalogFromBackup, catalogUsage, cleanCatalogName, defaultStatsTag, mergeCatalog, moveCatalogEntry, normalizeCatalog, renameTransactionReferences, sameCatalogName } from './lib/catalog.js';
-import { assetTrend, calculate, completeTransfer, defaultAccounts, earlierSpending, isAccountTransfer, isTransferTo, num, stepBy, trend } from './lib/ledger.js';
+import { assetTrend, calculate, completeTransfer, defaultAccounts, earlierSpending, isAccountTransfer, isTransferTo, num, trend } from './lib/ledger.js';
 import { connectDrive, downloadBackup, hasFreshDriveToken, mergeTransactions, prepareDrive, uploadBackup } from './lib/drive.js';
 import { driveSyncDue as isDriveSyncDue, loadPreferences, savePreferences } from './lib/preferences.js';
 import { findHomeMetric, homeMetricTone, maxHomeMetrics, moveHomeMetric, normalizeHomeMetrics } from './lib/metrics.js';
@@ -92,16 +92,6 @@ function QuickTransactionForm({ day, accounts, categories, transferCategories, p
   useEffect(() => setForm(current => ({ ...current, account: accounts.includes(current.account) ? current.account : accounts[0] })), [accounts]);
   useEffect(() => setForm(current => ({ ...current, category: categories.includes(current.category) ? current.category : categories[0] })), [categories]);
   useEffect(() => { if (selectedAccount) setForm(current => ({ ...current, account: selectedAccount })); }, [selectedAccount]);
-  // A past date stays for the next entry, but not for whoever comes back later.
-  useEffect(() => {
-    let left = Infinity;
-    const track = () => {
-      if (document.hidden) left = Date.now();
-      else if (Date.now() - left > 600e3) setForm(current => (current.reason || current.expense || current.income ? current : { ...current, date: today() }));
-    };
-    document.addEventListener('visibilitychange', track);
-    return () => document.removeEventListener('visibilitychange', track);
-  }, []);
   // 復原 is for the entry just sent, so it goes once the next one is begun.
   useEffect(() => {
     if (!sent) return undefined;
@@ -135,7 +125,7 @@ function QuickTransactionForm({ day, accounts, categories, transferCategories, p
     if (!saved) { refuse(); return; }
     show('sent');
     setSent({ id: saved.id, form, transferTo });
-    setForm(current => ({ ...current, reason: '', expense: '', income: '' }));
+    setForm(current => ({ ...current, date: today(), reason: '', expense: '', income: '' }));
   };
   // Puts the entry back into the fields, ready to be corrected and sent again.
   const takeBack = async () => {
@@ -161,7 +151,7 @@ function QuickTransactionForm({ day, accounts, categories, transferCategories, p
   };
   return <form ref={fields} className={`quick-form${preferences.categoryDisplay === 'tiles' ? ' category-display-tiles' : ''}`} onSubmit={submit} onInvalidCapture={refuse}>
     <div className="form-heading"><h2>新增交易</h2></div>
-    <div className={`date-field${form.date === day ? '' : ' other-day'}`}><label>日期<input name="date" type="date" value={form.date} onChange={change} required /></label><div className="day-picks">{[['今天', day], ['昨天', stepBy(day, 'day', -1)]].map(([label, date]) => <button type="button" key={label} aria-pressed={form.date === date} onClick={() => setForm(current => ({ ...current, date }))}>{label}</button>)}</div></div>
+    <label>日期<input name="date" type="date" value={form.date} onChange={change} required /></label>
     <label>帳戶<select name="account" value={form.account} onChange={change}>{accounts.map(account => <option key={account}>{account}</option>)}</select></label>
     <label className="wide category-field">分類項目<select name="category" value={form.category} onChange={change}>{categories.map(category => <option key={category}>{category}</option>)}</select></label>
     <div className="quick-categories"><span>分類項目</span><div ref={categoryRail}>{categories.map(category => <button type="button" aria-pressed={form.category === category} className={form.category === category ? 'active' : ''} key={category} onClick={() => setForm(current => ({ ...current, category }))}>{category}</button>)}</div></div>
