@@ -112,7 +112,8 @@
 .edit-dialog .wide { grid-column: 1 / -1; }
 .edit-dialog form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .edit-actions { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 10px; margin-top: 8px; }
-.edit-actions button { min-height: 54px; border-radius: 16px; font-weight: 750; }
+.edit-actions .send-row { grid-column: auto; margin: 0; }
+.edit-actions > button, .edit-actions .primary { min-height: 54px; border-radius: 16px; font-weight: 750; }
 .edit-actions .danger { border: 1px solid #5d3539; background: #24191b; color: #e79199; }
 .edit-actions .danger:hover { border-color: #875057; background: #2e1d20; color: #f0a4aa; }
 

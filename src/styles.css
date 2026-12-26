@@ -288,7 +288,14 @@ button:active:not(:disabled) { scale: .96; transition-duration: .06s; }
 .value-in { --from: 0 .3em; animation: appear .28s ease-out; }
 .update { --from: 0 -14px; animation: appear .28s ease-out; }
 .send-row { display: flex; }
-.send { flex: 1; }
+.send-row > .primary { flex: 1; }
+.operators { display: none; }
+@media (pointer: coarse) {
+  .operators { width: 0; display: grid; grid-template-columns: repeat(4, 35px); overflow: hidden; border: 0 solid #494d50; border-radius: 16px; background: #202224; opacity: 0; visibility: hidden; transition: width .22s ease-out, margin-right .22s ease-out, border-width .22s ease-out, opacity .22s ease-out, visibility .22s; }
+  form:has(.amount:focus:not(:placeholder-shown)) .operators { width: 142px; margin-right: 10px; border-width: 1px; opacity: 1; visibility: visible; }
+  .operators button { padding: 0; border: 0; border-radius: 0; background: transparent; color: #d7d9da; font-size: 20px; font-weight: 600; }
+  .operators button + button { border-left: 1px solid #35383a; }
+}
 /* On the left and half a second late, so that a double tap on 確認送出 never lands on it. */
 .undo { width: 84px; margin-right: 10px; padding: 0; overflow: hidden; border: 1px solid #494d50; border-radius: 11px; background: #202224; color: #d7d9da; font-size: 14px; font-weight: 700; white-space: nowrap; transition: width .22s .5s ease-out, margin-right .22s .5s ease-out, border-width .22s .5s ease-out, opacity .22s .5s ease-out, visibility 0s .5s, scale .18s ease-out; }
 .undo[inert] { width: 0; margin-right: 0; border-width: 0; opacity: 0; visibility: hidden; transition-delay: 0s; }

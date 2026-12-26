@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { assetTrend, calculate, categories, completeTransfer, defaultAccounts, defaultCategoryDefinitions, earlierSpending, isAccountTransfer, trend } from '../src/lib/ledger.js';
+import { amountOf, assetTrend, calculate, categories, completeTransfer, defaultAccounts, defaultCategoryDefinitions, earlierSpending, isAccountTransfer, trend } from '../src/lib/ledger.js';
 
 // Public-safe synthetic records cover the formulas without embedding private history.
 const transactions = [
@@ -77,6 +77,9 @@ const assets = assetTrend([
 assert.deepEqual(assets.map(month => [month.date, month.value, month.parts['account:郵局存款'], month.parts['category:0050']]), [
   ['2026-05-01', 1000, 1000, 0], ['2026-06-01', 1000, 600, 400], ['2026-07-01', 900, 500, 400],
 ]);
+
+for (const [text, amount] of [['120', 120], ['12.5', 12.5], ['', 0], [300, 300], ['120+85*2', 290], ['100-20/4', 95], ['2*3+4*5-6/2', 23], ['120＋85×2－10÷2', 285], ['1,200 + 50', 1250], ['1000/3', 333], ['.5*3', 2], ['-5+8', 3]]) assert.equal(amountOf(text), amount, String(text));
+for (const text of ['120+', '+5', '5/0', '1++2', '2*-3', '1.2.3', '(1+2)*3', 'abc', '1e3', '-', '.']) assert.ok(Number.isNaN(amountOf(text)), text);
 
 assert.equal(isAccountTransfer({ account: '零用金', reason: '轉line bank' }, defaultAccounts), true);
 assert.equal(isAccountTransfer({ account: '零用金', reason: '轉零用金' }, defaultAccounts), false);

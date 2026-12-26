@@ -10,6 +10,20 @@ export const investmentCategories = defaultCategoryDefinitions.filter(item => it
 export const defaultAccounts = ['零用金', '郵局存款', '永豐存款', '台新存款', 'Line Bank', '口袋帳戶', '永豐金證券', '小姐姐VISA'];
 export const num = value => Number.isFinite(Number(value)) ? Number(value) : 0;
 
+// What an amount field holds: a number, or a calculation such as 120+85*2. A
+// calculated amount is whole, as every amount on screen is. NaN if unreadable.
+export function amountOf(text) {
+  // NFKC turns the full-width signs and digits of a Chinese keyboard into plain ones.
+  const source = String(text ?? '').normalize('NFKC').replace(/[\s,]/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+  if (!source) return 0;
+  if (!/^-?(\d+\.?\d*|\.\d+)([-+*/](\d+\.?\d*|\.\d+))*$/.test(source)) return NaN;
+  const result = source.match(/[-+]?[^-+]+/g)
+    .map(term => term.split(/(?=[*/])/).reduce((product, factor) => (factor[0] === '*' ? product * factor.slice(1) : factor[0] === '/' ? product / factor.slice(1) : Number(factor)), 0))
+    .reduce((sum, term) => sum + term, 0);
+  if (!Number.isFinite(result)) return NaN;
+  return /\d\.?[-+*/]/.test(source) ? Math.round(result) : result;
+}
+
 const normalized = value => String(value ?? '').trim().toLocaleLowerCase('en-US');
 const sameText = (left, right) => normalized(left) === normalized(right);
 // A transfer names another account, e.g. 轉郵局存款. Anything else that merely

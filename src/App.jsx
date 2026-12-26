@@ -5,7 +5,7 @@ import SwipePages from './components/SwipePages.jsx';
 import useTimeline from './components/useTimeline.js';
 import { all, initializeDatabase, put, putMany, settingsObject } from './lib/db.js';
 import { alignTransactionsToCatalog, catalogFromBackup, catalogUsage, cleanCatalogName, defaultStatsTag, mergeCatalog, moveCatalogEntry, normalizeCatalog, renameTransactionReferences, sameCatalogName } from './lib/catalog.js';
-import { assetTrend, calculate, completeTransfer, defaultAccounts, earlierSpending, isAccountTransfer, isTransferTo, num, trend } from './lib/ledger.js';
+import { amountOf, assetTrend, calculate, completeTransfer, defaultAccounts, earlierSpending, isAccountTransfer, isTransferTo, num, trend } from './lib/ledger.js';
 import { connectDrive, downloadBackup, hasFreshDriveToken, mergeTransactions, prepareDrive, uploadBackup } from './lib/drive.js';
 import { driveSyncDue as isDriveSyncDue, loadPreferences, savePreferences } from './lib/preferences.js';
 import { findHomeMetric, homeMetricTone, maxHomeMetrics, moveHomeMetric, normalizeHomeMetrics } from './lib/metrics.js';
@@ -74,6 +74,22 @@ function useInstallPrompt() {
 // Picked when a 轉 entry is not a move between two accounts.
 const otherUse = '*';
 
+// Text, because a number field refuses + - * /.
+const amountField = { className: 'amount', type: 'text', inputMode: 'decimal', autoComplete: 'off' };
+
+// The number pad of a phone has no signs to calculate with. The styles show these
+// while an amount that has something in it is being edited.
+function OperatorKeys() {
+  const insert = sign => {
+    const field = document.activeElement;
+    if (!field.matches('.amount')) return;
+    field.setRangeText(sign, field.selectionStart, field.selectionEnd, 'end');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  // Without this the field loses focus and the keyboard closes.
+  return <div className="operators" role="group" aria-label="運算符號" onMouseDown={event => event.preventDefault()}>{[['+', '＋', '加'], ['-', '−', '減'], ['×', '×', '乘'], ['÷', '÷', '除']].map(([sign, label, name]) => <button type="button" tabIndex={-1} key={sign} aria-label={name} onClick={() => insert(sign)}>{label}</button>)}</div>;
+}
+
 function QuickTransactionForm({ day, accounts, categories, transferCategories, preferences, selectedAccount, onAccountChange, onSave, onUndo }) {
   const [form, setForm] = useState(() => blankForm(preferences, accounts, categories));
   const [transferTo, setTransferTo] = useState('');
@@ -111,9 +127,9 @@ function QuickTransactionForm({ day, accounts, categories, transferCategories, p
     setForm(current => ({ ...current, [name]: value }));
     if (name === 'account') onAccountChange(value);
   };
-  const show = state => setOutcome(({ count }) => ({ count: count + 1, state }));
+  const show = (state, label) => setOutcome(({ count }) => ({ count: count + 1, state, label }));
   const refuse = () => {
-    show('failed');
+    show('failed', '✕ 未送出');
     play(sendRef.current, { translate: ['0', '-9px', '9px', '-6px', '6px', '0'] }, { duration: 380 });
   };
   const submit = async event => {
@@ -123,7 +139,8 @@ function QuickTransactionForm({ day, accounts, categories, transferCategories, p
     savingRef.current = true;
     const saved = await onSave(singleAmount ? { ...form, reason: `轉${target}`, income: form.expense } : form).finally(() => { savingRef.current = false; });
     if (!saved) { refuse(); return; }
-    show('sent');
+    // A calculation shows what it came to.
+    show('sent', `✓ 已送出${/[^\d.]/.test(form.expense || form.income) ? ` ${plainMoney(saved.expense || saved.income)}` : ''}`);
     setSent({ id: saved.id, form, transferTo });
     setForm(current => ({ ...current, date: today(), reason: '', expense: '', income: '' }));
   };
@@ -156,12 +173,12 @@ function QuickTransactionForm({ day, accounts, categories, transferCategories, p
     <label className="wide category-field">分類項目<select name="category" value={form.category} onChange={change}>{categories.map(category => <option key={category}>{category}</option>)}</select></label>
     <div className="quick-categories"><span>分類項目</span><div ref={categoryRail}>{categories.map(category => <button type="button" aria-pressed={form.category === category} className={form.category === category ? 'active' : ''} key={category} onClick={() => setForm(current => ({ ...current, category }))}>{category}</button>)}</div></div>
     {isTransfer && <label className="wide">轉入帳戶<select value={target} onChange={event => setTransferTo(event.target.value)} required><option value="" disabled>請選擇轉入帳戶</option>{targets.map(account => <option key={account}>{account}</option>)}<option value={otherUse}>其他用途（自行填寫原因與金額）</option></select></label>}
-    {singleAmount ? <label className="wide expense transfer-amount">金額<input name="expense" inputMode="decimal" type="number" min="0" step="any" value={form.expense} onChange={change} onKeyDown={submitOnEnter} enterKeyHint="send" placeholder="0" required /></label> : <>
+    {singleAmount ? <label className="wide expense transfer-amount">金額<input {...amountField} name="expense" value={form.expense} onChange={change} onKeyDown={submitOnEnter} enterKeyHint="send" placeholder="0" required /></label> : <>
     <label className="wide reason-field">原因<input name="reason" value={form.reason} onChange={change} onKeyDown={advanceToAmount} enterKeyHint="next" placeholder="原因備註" /></label>
-    <label className="expense">支出 AMOUNT<input ref={expenseRef} name="expense" inputMode="decimal" type="number" min="0" step="any" value={form.expense} onChange={change} onKeyDown={submitOnEnter} enterKeyHint="send" placeholder="− 0" /></label>
-    <label className="income">收入 AMOUNT<input name="income" inputMode="decimal" type="number" min="0" step="any" value={form.income} onChange={change} onKeyDown={submitOnEnter} enterKeyHint="send" placeholder="＋ 0" /></label>
+    <label className="expense">支出 AMOUNT<input {...amountField} ref={expenseRef} name="expense" value={form.expense} onChange={change} onKeyDown={submitOnEnter} enterKeyHint="send" placeholder="− 0" /></label>
+    <label className="income">收入 AMOUNT<input {...amountField} name="income" value={form.income} onChange={change} onKeyDown={submitOnEnter} enterKeyHint="send" placeholder="＋ 0" /></label>
     </>}
-    <div className="send-row"><button className="undo" type="button" inert={!sent} onClick={takeBack} aria-label="復原剛才送出的這筆">復原</button><button ref={sendRef} className="primary send" type="submit"><span className={outcome.state} key={outcome.count}><b>確認送出</b><b aria-hidden="true">{outcome.state === 'failed' ? '✕ 未送出' : '✓ 已送出'}</b></span></button></div>
+    <div className="send-row"><button className="undo" type="button" inert={!sent} onClick={takeBack} aria-label="復原剛才送出的這筆">復原</button><OperatorKeys /><button ref={sendRef} className="primary send" type="submit"><span className={outcome.state} key={outcome.count}><b>確認送出</b><b aria-hidden="true">{outcome.label}</b></span></button></div>
   </form>;
 }
 
@@ -520,7 +537,7 @@ function StatsDialog({ initialMode, initialDate, ledger, accounts, categoryDefin
 function EditDialog({ record, accounts, allAccounts, categories, onClose, onSave, onDelete }) {
   const [form, setForm] = useState(() => ({ ...record, expense: record.expense || '', income: record.income || '' }));
   const change = event => setForm(current => ({ ...current, [event.target.name]: event.target.value }));
-  const submit = event => { event.preventDefault(); onSave({ ...form, expense: num(form.expense), income: num(form.income) }); };
+  const submit = event => { event.preventDefault(); onSave(form); };
   const confirmDelete = () => {
     if (window.confirm('確定要刪除這筆流水嗎？刪除結果會同步到其他裝置。')) onDelete(record);
   };
@@ -529,16 +546,15 @@ function EditDialog({ record, accounts, allAccounts, categories, onClose, onSave
   // One amount for both sides of a transfer. If they already differ, both are
   // shown so that they can be put right.
   const singleAmount = num(record.expense) === num(record.income) && isAccountTransfer(form, allAccounts);
-  const amount = { type: 'number', inputMode: 'decimal', step: 'any' };
   return <dialog open className="edit-dialog" aria-labelledby="edit-title"><button className="close" onClick={onClose} aria-label="關閉">×</button><h2 id="edit-title">修改流水</h2><form onSubmit={submit}>
     <label>日期<input name="date" type="date" value={form.date} onChange={change} required /></label>
     <label>帳戶<select name="account" value={form.account} onChange={change}>{accountOptions.map(item => <option key={item}>{item}</option>)}</select></label>
     <label>分類<select name="category" value={form.category} onChange={change}>{categoryOptions.map(item => <option key={item}>{item}</option>)}</select></label>
     <label>原因<input name="reason" value={form.reason} onChange={change} placeholder="原因備註" /></label>
     {singleAmount
-      ? <label className="wide">金額<input {...amount} name="expense" value={form.expense} onChange={event => { const { value } = event.target; setForm(current => ({ ...current, expense: value, income: value })); }} placeholder="0" /></label>
-      : <><label className="expense">支出<input {...amount} name="expense" value={form.expense} onChange={change} placeholder="0" /></label><label className="income">收入<input {...amount} name="income" value={form.income} onChange={change} placeholder="0" /></label></>}
-    <div className="edit-actions"><button className="danger" type="button" onClick={confirmDelete}>刪除這筆流水</button><button className="primary">儲存修改</button></div>
+      ? <label className="wide">金額<input {...amountField} name="expense" value={form.expense} onChange={event => { const { value } = event.target; setForm(current => ({ ...current, expense: value, income: value })); }} placeholder="0" /></label>
+      : <><label className="expense">支出<input {...amountField} name="expense" value={form.expense} onChange={change} placeholder="0" /></label><label className="income">收入<input {...amountField} name="income" value={form.income} onChange={change} placeholder="0" /></label></>}
+    <div className="edit-actions"><button className="danger" type="button" onClick={confirmDelete}>刪除這筆流水</button><div className="send-row"><OperatorKeys /><button className="primary">儲存修改</button></div></div>
   </form></dialog>;
 }
 
@@ -861,11 +877,19 @@ export default function App() {
       .finally(() => setSyncing(false));
   });
 
+  // Works out both amounts, or says what is wrong with them.
+  const readAmounts = input => {
+    const [expense, income] = [input.expense, input.income].map(amountOf);
+    if (!(expense >= 0 && income >= 0)) { setNotice('金額請輸入數字或算式，例如 120+85*2。'); return null; }
+    if (!expense && !income) { setNotice('請填入支出或收入。'); return null; }
+    return completeTransfer({ ...input, expense, income }, allAccounts);
+  };
+
   const addTransaction = async input => {
-    const values = completeTransfer(input, allAccounts);
-    if (!num(values.expense) && !num(values.income)) { setNotice('請填入支出或收入。'); return false; }
+    const values = readAmounts(input);
+    if (!values) return false;
     const authorization = authorizeAutoSync();
-    const record = { id: crypto.randomUUID(), sequence: Math.max(0, ...transactions.map(item => item.sequence || 0)) + 1, ...values, expense: num(values.expense), income: num(values.income), updatedAt: new Date().toISOString(), revision: 1, deleted: false };
+    const record = { id: crypto.randomUUID(), sequence: Math.max(0, ...transactions.map(item => item.sequence || 0)) + 1, ...values, updatedAt: new Date().toISOString(), revision: 1, deleted: false };
     try {
       await put('transactions', record);
     } catch {
@@ -884,8 +908,8 @@ export default function App() {
   };
 
   const saveEditedTransaction = async input => {
-    const values = completeTransfer(input, allAccounts);
-    if (!num(values.expense) && !num(values.income)) { setNotice('請填入支出或收入。'); return; }
+    const values = readAmounts(input);
+    if (!values) return;
     const authorization = authorizeAutoSync();
     const record = { ...values, updatedAt: new Date().toISOString(), revision: (values.revision || 0) + 1 };
     await put('transactions', record);
