@@ -110,7 +110,8 @@ function trendDates(rows, targetDate, scope, today, minimum = trendMinimum[scope
   return periods.reverse();
 }
 
-export function trend(rows, targetDate, scope, categoryDefinitions, today = localToday()) {
+// Spending and income by period, for the periods that have any.
+export function periodTotals(rows, scope, categoryDefinitions) {
   const definitions = new Map(categoryDefinitions.map(item => [item.name, item]));
   const totals = new Map();
   for (const row of rows) {
@@ -122,6 +123,11 @@ export function trend(rows, targetDate, scope, categoryDefinitions, today = loca
     else total.expense += num(row.expense) - num(row.income);
     totals.set(date, total);
   }
+  return totals;
+}
+
+export function trend(rows, targetDate, scope, categoryDefinitions, today = localToday()) {
+  const totals = periodTotals(rows, scope, categoryDefinitions);
   return trendDates(rows, targetDate, scope, today).map(date => ({ date, expense: 0, income: 0, ...totals.get(date) }));
 }
 

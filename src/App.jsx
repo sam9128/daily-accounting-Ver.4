@@ -5,7 +5,7 @@ import SwipePages from './components/SwipePages.jsx';
 import useTimeline from './components/useTimeline.js';
 import { all, initializeDatabase, put, putMany, settingsObject } from './lib/db.js';
 import { alignTransactionsToCatalog, catalogFromBackup, catalogUsage, cleanCatalogName, defaultStatsTag, mergeCatalog, moveCatalogEntry, normalizeCatalog, renameTransactionReferences, sameCatalogName } from './lib/catalog.js';
-import { amountOf, assetTrend, calculate, completeTransfer, defaultAccounts, earlierSpending, isAccountTransfer, isTransferTo, num, trend } from './lib/ledger.js';
+import { amountOf, assetTrend, calculate, completeTransfer, defaultAccounts, earlierSpending, isAccountTransfer, isTransferTo, num, periodTotals, trend } from './lib/ledger.js';
 import { connectDrive, downloadBackup, hasFreshDriveToken, mergeTransactions, prepareDrive, uploadBackup } from './lib/drive.js';
 import { driveSyncDue as isDriveSyncDue, loadPreferences, savePreferences } from './lib/preferences.js';
 import { findHomeMetric, homeMetricTone, maxHomeMetrics, moveHomeMetric, normalizeHomeMetrics } from './lib/metrics.js';
@@ -322,14 +322,20 @@ function FlowRow({ record, onEdit, variant = 'card', details, again }) {
   </button>;
 }
 
-// With `daySpending` the rows sit under a heading per day, so they have to come
+const nothing = { expense: 0, income: 0 };
+
+// With `dayTotals` the rows sit under a heading per day, so they have to come
 // sorted by date.
-function FlowRows({ records, onEdit, showHint = true, daySpending }) {
+function FlowRows({ records, onEdit, showHint = true, dayTotals }) {
   const list = useGlide(records);
   if (!records.length) return <div className="empty-state">目前沒有符合條件的流水。</div>;
+  const dayHeading = date => {
+    const { expense, income } = dayTotals.get(date) || nothing;
+    return <h3 className="flow-day" key={date}>{date} 週{'日一二三四五六'[new Date(`${date}T12:00`).getDay()]}<span>支出 {plainMoney(expense)}</span><span>收入 {plainMoney(income)}</span></h3>;
+  };
   return <>{showHint && <div className="flow-edit-hint">長按一筆流水即可修改</div>}<div className="flow-rows" ref={list}>{records.flatMap((record, index) => [
-    daySpending && record.date !== records[index - 1]?.date && <h3 className="flow-day" key={record.date}>{record.date} 週{'日一二三四五六'[new Date(`${record.date}T12:00`).getDay()]}{Boolean(daySpending.get(record.date)) && <span>支出 {plainMoney(daySpending.get(record.date))}</span>}</h3>,
-    <FlowRow record={record} onEdit={onEdit} variant={daySpending ? 'grouped' : 'card'} key={record.id} />,
+    dayTotals && record.date !== records[index - 1]?.date && dayHeading(record.date),
+    <FlowRow record={record} onEdit={onEdit} variant={dayTotals ? 'grouped' : 'card'} key={record.id} />,
   ])}</div></>;
 }
 
@@ -566,9 +572,8 @@ const FlowView = memo(function FlowView({ ledger, accounts, categoryDefinitions,
     // The table keeps the order of entry, which its running balances follow.
     return showTable ? found : found.sort((left, right) => (left.date < right.date) - (left.date > right.date));
   }, [ledger.rows, account, category, query, showTable]);
-  // Next to filtered rows the whole day's spending would not add up.
-  const filtered = visible.length < ledger.rows.length;
-  const daySpending = useMemo(() => new Map(filtered || showTable ? [] : trend(ledger.rows, today(), 'day', categoryDefinitions).map(day => [day.date, day.expense])), [ledger.rows, categoryDefinitions, filtered, showTable]);
+  // Of the rows listed, so that a filtered day still adds up.
+  const dayTotals = useMemo(() => periodTotals(visible, 'day', categoryDefinitions), [visible, categoryDefinitions]);
   // Building every row at once stalls the swipe onto this page, so more are
   // added well before the scroll reaches the last one.
   const [limit, setLimit] = useState(100);
@@ -583,7 +588,7 @@ const FlowView = memo(function FlowView({ ledger, accounts, categoryDefinitions,
     <div className="filters"><input className="log-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="查詢流水" aria-label="查詢流水" /><select value={account} onChange={event => setAccount(event.target.value)}><option value="all">所有帳戶</option>{accounts.map(item => <option key={item}>{item}</option>)}</select><select value={category} onChange={event => setCategory(event.target.value)}><option value="all">所有分類</option>{categoryDefinitions.map(item => <option key={item.id}>{item.name}</option>)}</select></div>
     {showTable
       ? <DesktopFlowLedger records={records} rowDetails={ledger.rowDetails} onEdit={onEdit} />
-      : <div className="mobile-flow-records"><FlowRows records={records} onEdit={onEdit} daySpending={daySpending} /></div>}
+      : <div className="mobile-flow-records"><FlowRows records={records} onEdit={onEdit} dayTotals={dayTotals} /></div>}
   </section>;
 });
 
@@ -715,13 +720,18 @@ export default function App() {
       historyDepthRef.current = event.state?.depth || 0;
       if (skipPopRef.current) { skipPopRef.current = false; return; }
       const closing = layersRef.current.slice(historyDepthRef.current).reverse();
-      // React never animates updates made inside popstate itself.
-      setTimeout(() => closing.forEach(close => close()));
+      const close = () => closing.forEach(closeLayer => closeLayer());
+      // React never animates updates made inside popstate itself. That is what the
+      // back gesture of Chrome on Android needs, which has slid the page away already.
+      if (event.hasUAVisualTransition) close();
+      else setTimeout(close);
     };
     window.addEventListener('popstate', goBack);
     return () => window.removeEventListener('popstate', goBack);
   }, []);
-  useEffect(() => {
+  // A layout effect, so that no frame shows the layer before its entry exists:
+  // Android previews going back with the frame that came before the entry.
+  useLayoutEffect(() => {
     if (!databaseReady) return;
     while (historyDepthRef.current < layers.length) window.history.pushState({ depth: ++historyDepthRef.current }, '');
     if (historyDepthRef.current > layers.length) {
@@ -730,6 +740,16 @@ export default function App() {
       historyDepthRef.current = layers.length;
     }
   }, [layers.length, databaseReady]);
+
+  // A window closes where it is. Left to the history alone, the gesture would
+  // slide the whole page away with it.
+  const windowOpen = Boolean(closeCatalogEditor || editing);
+  useLayoutEffect(() => {
+    if (!windowOpen || !window.CloseWatcher) return undefined;
+    const watcher = new CloseWatcher();
+    watcher.onclose = () => layersRef.current.at(-1)?.();
+    return () => watcher.destroy();
+  }, [windowOpen]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -742,6 +762,8 @@ export default function App() {
     let baselineHeight = viewport.height;
     let delayedTimer;
     let settleTimer;
+    // Until a finger moves the page itself.
+    let following = false;
     const updateKeyboardLayout = () => {
       const editableFocused = document.activeElement?.matches('input, textarea, select');
       if (viewport.width !== baselineWidth) {
@@ -754,34 +776,52 @@ export default function App() {
       document.documentElement.style.setProperty('--visual-offset-top', `${viewport.offsetTop}px`);
       document.documentElement.style.setProperty('--visual-height', `${viewport.height}px`);
     };
-    // Browsers scroll a focused field into view themselves, and with the short
-    // scroll range a keyboard leaves they can overshoot and push the tapped
-    // field off the top. Pull it back only when it actually ended up hidden.
+    // Browsers care about the field alone and leave the send button behind the
+    // keyboard. Where there is no room for both, the field comes last and wins.
     const keepFocusedFieldVisible = () => {
       const field = document.activeElement;
-      if (!field?.matches('input, textarea, select')) return;
+      if (!following || !field?.matches('input, textarea, select')) return;
       if (!document.documentElement.classList.contains('keyboard-open')) return;
-      const box = field.getBoundingClientRect();
       const top = viewport.offsetTop;
       const bottom = top + viewport.height;
-      if (box.top < top || box.bottom > bottom) field.scrollIntoView({ block: 'nearest' });
+      [field.form?.querySelector('.send-row'), field].forEach(part => {
+        const box = part?.getBoundingClientRect();
+        if (box && (box.top < top || box.bottom > bottom)) part.scrollIntoView({ block: 'nearest' });
+      });
     };
+    // Chrome glides a hidden field to the middle for 200 ms, over any scrolling
+    // done meanwhile, so the last look has to come after that.
+    const settle = () => {
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(keepFocusedFieldVisible, 300);
+    };
+    // The keyboard still grows after it opened: Chrome adds a bar of its own on top.
+    const resize = () => {
+      const wasOpen = document.documentElement.classList.contains('keyboard-open');
+      updateKeyboardLayout();
+      following ||= !wasOpen;
+      keepFocusedFieldVisible();
+      settle();
+    };
+    const stopFollowing = () => { following = false; };
     const delayedUpdate = () => {
+      following = true;
       clearTimeout(delayedTimer);
       delayedTimer = setTimeout(() => {
         updateKeyboardLayout();
-        clearTimeout(settleTimer);
-        settleTimer = setTimeout(keepFocusedFieldVisible, 220);
+        settle();
       }, 60);
     };
     updateKeyboardLayout();
-    viewport.addEventListener('resize', updateKeyboardLayout);
+    viewport.addEventListener('resize', resize);
     viewport.addEventListener('scroll', updateKeyboardLayout);
+    window.addEventListener('touchmove', stopFollowing, { passive: true });
     window.addEventListener('focusin', delayedUpdate);
     window.addEventListener('focusout', delayedUpdate);
     return () => {
-      viewport.removeEventListener('resize', updateKeyboardLayout);
+      viewport.removeEventListener('resize', resize);
       viewport.removeEventListener('scroll', updateKeyboardLayout);
+      window.removeEventListener('touchmove', stopFollowing);
       window.removeEventListener('focusin', delayedUpdate);
       window.removeEventListener('focusout', delayedUpdate);
       clearTimeout(delayedTimer);
@@ -1180,7 +1220,7 @@ export default function App() {
     <section className="summary"><button className="total-card" onClick={() => setStatsOpen('month')}><MonthEdge values={ledger.month.values} /><span>總計餘額 <i>›</i></span><strong><Digits value={ledger.total} /></strong><small>{homeMetrics.map(id => { const metric = findHomeMetric(id); const value = metric.read(ledger); return <span className={`stat-line ${homeMetricTone(metric, value)}`} key={id}><b>{metric.label}</b><span><Digits value={value} /></span></span>; })}</small></button><article className="accounts"><h2>帳戶餘額</h2><div ref={accountRailRef}>{accounts.map(account => <button className={selectedAccount === account ? 'selected' : ''} key={account} onClick={() => { setSelectedAccount(account); setMobileView('add'); }}><span>{account}</span><b className={toneOf(ledger.balances[account])}><Digits value={ledger.balances[account]} /></b></button>)}<LedgerTotals ledger={ledger} categoryDefinitions={categoryDefinitions} onOpen={() => setStatsOpen('month')} /></div></article></section>
     <section className="workspace grid"><QuickTransactionForm day={day} accounts={accounts} categories={categories} transferCategories={transferCategories} preferences={preferences} selectedAccount={selectedAccount} onAccountChange={setSelectedAccount} onSave={addTransaction} onUndo={undoTransaction} /><div className="home-trend"><TrendChart rows={ledger.rows} cursorDate={day} scope="month" categoryDefinitions={categoryDefinitions} onPick={date => { setStatsDate(date); setStatsOpen('month'); }} /></div><section id="transactions" className="recent-flow"><div className="section-heading"><div><h2>近期交易</h2><small>顯示 {recentRows.length} 筆，共 {plainMoney(ledger.rows.length)} 筆</small></div><button onClick={() => setStatsOpen('all')}>查看全部流水</button></div><FlowRows records={recentRows} onEdit={record => setEditing(record)} /><DesktopFlowLedger records={recentRows} rowDetails={ledger.rowDetails} onEdit={record => setEditing(record)} /></section></section>
     <nav className="mobile-nav" aria-label="手機導覽"><button className={mobileView === 'overview' ? 'active' : ''} onClick={() => setMobileView('overview')}>總覽</button><button className={mobileView === 'add' ? 'active' : ''} onClick={() => setMobileView('add')}>新增</button><button className={mobileView === 'transactions' ? 'active' : ''} onClick={() => setMobileView('transactions')}>交易</button><button className="mobile-settings" onClick={() => setSettingsOpen(true)} aria-label="設定"><GearIcon /><span>設定</span></button></nav>
-    {statsOpen && <ViewTransition default="none" enter="page-in" exit="page-out"><StatsDialog initialMode={statsOpen} initialDate={statsDate || day} ledger={ledger} accounts={allAccounts} categoryDefinitions={categoryDefinitions} onClose={() => { setStatsOpen(null); setStatsDate(''); }} onEdit={record => setEditing(record)} onSettings={() => setSettingsOpen(true)} /></ViewTransition>}{settingsOpen && <ViewTransition default="none" enter="layer-in" exit="layer-out"><SettingsDialog colors={colors} onEditorChange={setCloseCatalogEditor} categoryDisplay={preferences.categoryDisplay === 'tiles' ? 'tiles' : 'default'} onCategoryDisplayChange={setCategoryDisplay} catalog={catalog} accountUsage={accountUsage} categoryUsage={categoryUsage} isEmpty={transactions.length === 0} driveConfigured={Boolean(CLIENT_ID)} autoSyncEnabled={Boolean(preferences.autoDriveSync)} syncInterval={preferences.autoDriveSync === false ? 'off' : String(syncIntervalHours)} onSyncIntervalChange={setDriveSyncInterval} backgroundSyncState={backgroundSyncState} onClose={() => setSettingsOpen(false)} onAddAccount={addAccount} onRenameAccount={renameAccount} onHideAccount={id => setAccountHidden(id, true)} onRestoreAccount={id => setAccountHidden(id, false)} onDeleteAccount={deleteAccount} onMoveAccount={(id, direction) => moveCatalogOrder('account', id, direction)} onAddCategory={addCategory} onUpdateCategory={updateCategory} onHideCategory={id => setCategoryHidden(id, true)} onRestoreCategory={id => setCategoryHidden(id, false)} onDeleteCategory={deleteCategory} onMoveCategory={(id, direction) => moveCatalogOrder('category', id, direction)} onBackup={() => downloadJson(backupPayload())} onRestoreFile={restoreLocalBackup} onSync={syncDrive} syncing={syncing} lastSynced={preferences.lastDriveSync} installer={installer} onInstall={installApp} updateReady={update} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} homeMetrics={homeMetrics} onToggleHomeMetric={toggleHomeMetric} onMoveHomeMetric={reorderHomeMetric} /></ViewTransition>}{editing && <ViewTransition default="none" enter="layer-in" exit="layer-out"><EditDialog record={editing} accounts={accounts} allAccounts={allAccounts} categories={categories} onClose={() => setEditing(null)} onSave={saveEditedTransaction} onDelete={deleteTransaction} /></ViewTransition>}
+    {statsOpen && <ViewTransition default="none" enter="page-in" exit="page-out"><StatsDialog initialMode={statsOpen} initialDate={statsDate || day} ledger={ledger} accounts={allAccounts} categoryDefinitions={categoryDefinitions} onClose={() => { setStatsOpen(null); setStatsDate(''); }} onEdit={record => setEditing(record)} onSettings={() => setSettingsOpen(true)} /></ViewTransition>}{settingsOpen && <ViewTransition default="none" enter="layer-in" exit="layer-out"><SettingsDialog colors={colors} onEditorChange={setCloseCatalogEditor} categoryDisplay={preferences.categoryDisplay === 'tiles' ? 'tiles' : 'default'} onCategoryDisplayChange={setCategoryDisplay} catalog={catalog} accountUsage={accountUsage} categoryUsage={categoryUsage} isEmpty={transactions.length === 0} driveConfigured={Boolean(CLIENT_ID)} autoSyncEnabled={Boolean(preferences.autoDriveSync)} syncInterval={preferences.autoDriveSync === false ? 'off' : String(syncIntervalHours)} onSyncIntervalChange={setDriveSyncInterval} backgroundSyncState={backgroundSyncState} onClose={() => setSettingsOpen(false)} onAddAccount={addAccount} onRenameAccount={renameAccount} onHideAccount={id => setAccountHidden(id, true)} onRestoreAccount={id => setAccountHidden(id, false)} onDeleteAccount={deleteAccount} onMoveAccount={(id, direction) => moveCatalogOrder('account', id, direction)} onAddCategory={addCategory} onUpdateCategory={updateCategory} onHideCategory={id => setCategoryHidden(id, true)} onRestoreCategory={id => setCategoryHidden(id, false)} onDeleteCategory={deleteCategory} onMoveCategory={(id, direction) => moveCatalogOrder('category', id, direction)} onBackup={() => downloadJson(backupPayload())} onRestoreFile={restoreLocalBackup} onSync={syncDrive} syncing={syncing} lastSynced={preferences.lastDriveSync} installer={installer} onInstall={installApp} updateReady={update} checkingUpdate={checkingUpdate} onCheckUpdate={runUpdateCheck} homeMetrics={homeMetrics} onToggleHomeMetric={toggleHomeMetric} onMoveHomeMetric={reorderHomeMetric} /></ViewTransition>}{editing && <ViewTransition default="none" enter="layer-in" exit="layer-out"><EditDialog key={editing.id} record={editing} accounts={accounts} allAccounts={allAccounts} categories={categories} onClose={() => setEditing(null)} onSave={saveEditedTransaction} onDelete={deleteTransaction} /></ViewTransition>}
     {notice && <div className="toast" key={notice} onAnimationEnd={() => setNotice('')}>{notice}</div>}
   </main></CategoryColors>;
 }

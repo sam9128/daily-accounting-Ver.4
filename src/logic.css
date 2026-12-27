@@ -103,7 +103,8 @@
 .desktop-flow-head span, .desktop-flow-record > * { min-width: 0; padding: 0 10px; }
 .desktop-flow-head span:nth-last-child(-n+4) { text-align: right; }
 .desktop-flow-record { width: 100%; min-height: 50px; padding: 0; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--text); text-align: left; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; }
-.desktop-flow-record:hover, .desktop-flow-record.pressing { background: #ffffff0d; }
+.desktop-flow-record.pressing { background: #ffffff0d; }
+@media (hover: hover) { .desktop-flow-record:hover { background: #ffffff0d; } }
 .desktop-flow-record.pressing { box-shadow: inset 3px 0 0 var(--accent-line); }
 /* What it was for and how much come first; the rest is there to be looked up. */
 .desktop-flow-record > * { overflow: hidden; color: #a5aaae; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; font-size: 12px; font-weight: 500; }
@@ -113,8 +114,9 @@
 .mobile-flow-records { display: none; }
 .logs .flow-row { content-visibility: auto; contain-intrinsic-height: auto 60px; }
 /* A clearer line between days than between the entries of one. */
-.flow-day { position: sticky; z-index: 1; top: 0; display: flex; justify-content: space-between; margin: 0; padding: 7px 6px; box-shadow: 0 -1px var(--lit); background: var(--bg); color: #b8bcbe; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.flow-day span { color: var(--muted); font-weight: 500; }
+.flow-day { position: sticky; z-index: 1; top: 0; display: flex; gap: 6px 14px; margin: 0; padding: 7px 6px; box-shadow: 0 -1px var(--lit); background: var(--bg); color: #b8bcbe; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.flow-day span { color: var(--muted); font-weight: 500; white-space: nowrap; }
+.flow-day span:first-of-type { margin-left: auto; }
 .logs .desktop-flow-record { content-visibility: auto; contain-intrinsic-height: auto 50px; }
 .edit-dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 16px); overflow-y: auto; }
 .edit-dialog input, .edit-dialog select { font-size: 16px; font-weight: 400; }
