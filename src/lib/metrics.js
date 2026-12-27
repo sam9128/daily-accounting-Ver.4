@@ -48,7 +48,8 @@ export function moveHomeMetric(ids, id, direction) {
 }
 
 // Positive expense and income read as magnitudes, matching the 統計 dialog;
-// anything signed is tinted by whether it lands above or below zero.
+// anything signed is tinted by whether it lands above or below zero. Zero is left plain.
 export function homeMetricTone(metric, value) {
+  if (!value) return '';
   return metric.tone === 'signed' ? (value < 0 ? 'out' : 'in') : metric.tone;
 }

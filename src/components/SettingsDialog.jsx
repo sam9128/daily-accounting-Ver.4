@@ -9,7 +9,11 @@ export function GearIcon() {
   return <svg className="gear-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.25A3.75 3.75 0 1 0 12 15.75 3.75 3.75 0 0 0 12 8.25Z"/><path d="M19.1 13.2a7.7 7.7 0 0 0 .05-1.2 7.7 7.7 0 0 0-.05-1.2l2-1.55-2-3.46-2.45.98a8.2 8.2 0 0 0-2.08-1.2L14.2 3h-4l-.38 2.57a8.2 8.2 0 0 0-2.08 1.2L5.3 5.79l-2 3.46 2 1.55A7.7 7.7 0 0 0 5.25 12c0 .4.03.8.08 1.2l-2 1.55 2 3.46 2.44-.98c.63.5 1.33.9 2.08 1.2L10.2 21h4l.38-2.57a8.2 8.2 0 0 0 2.08-1.2l2.45.98 2-3.46-2-1.55Z"/></svg>;
 }
 
-function CatalogItem({ item, type, usage, sorting, canMoveUp, canMoveDown, onStartSort, onEndSort, onMove, onEdit, onHide, onRestore, onDelete }) {
+export function CloseIcon() {
+  return <svg className="close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
+}
+
+function CatalogItem({ item, color, type, usage, sorting, canMoveUp, canMoveDown, onStartSort, onEndSort, onMove, onEdit, onHide, onRestore, onDelete }) {
   const holdTimer = useRef(null);
   const startPoint = useRef(null);
   const cancelHold = () => { clearTimeout(holdTimer.current); holdTimer.current = null; startPoint.current = null; };
@@ -29,8 +33,8 @@ function CatalogItem({ item, type, usage, sorting, canMoveUp, canMoveDown, onSta
   useEffect(() => () => cancelHold(), []);
   return <article className={`catalog-item${item.hidden ? ' is-hidden' : ''}${sorting ? ' is-sorting' : ''}`} data-catalog-id={item.id} onPointerDown={beginHold} onPointerMove={trackHold} onPointerUp={cancelHold} onPointerCancel={cancelHold} onContextMenu={event => event.preventDefault()}>
     <div className="catalog-copy">
-      <strong>{item.name}</strong>
-      <small>{usage ? `${usage} 筆流水` : '尚無流水'}{type === 'category' && <> · {item.investment ? `統計顯示「${item.statsTag || defaultStatsTag}」` : item.systemRole === 'saving' ? '收入統計' : item.systemRole === 'transfer' ? '轉帳統計' : '支出統計'}</>}</small>
+      <strong>{type === 'category' && <i style={{ backgroundColor: color }}></i>}{item.name}</strong>
+      <small>{usage ? `${usage.toLocaleString('zh-TW')} 筆流水` : '尚無流水'}{type === 'category' && <> · {item.investment ? `統計顯示「${item.statsTag || defaultStatsTag}」` : item.systemRole === 'saving' ? '收入統計' : item.systemRole === 'transfer' ? '轉帳統計' : '支出統計'}</>}</small>
     </div>
     <div className="catalog-actions">
       {sorting
@@ -42,7 +46,7 @@ function CatalogItem({ item, type, usage, sorting, canMoveUp, canMoveDown, onSta
   </article>;
 }
 
-function CatalogSection({ type, items, usage, onAdd, onEdit, onHide, onRestore, onDelete, onMove, children }) {
+function CatalogSection({ type, items, colors = {}, usage, onAdd, onEdit, onHide, onRestore, onDelete, onMove, children }) {
   const [name, setName] = useState('');
   const [investment, setInvestment] = useState(false);
   const [statsTag, setStatsTag] = useState(defaultStatsTag);
@@ -62,7 +66,7 @@ function CatalogSection({ type, items, usage, onAdd, onEdit, onHide, onRestore, 
   const noun = type === 'account' ? '帳戶' : '分類';
   const itemCard = (item, peers) => {
     const index = peers.findIndex(peer => peer.id === item.id);
-    return <CatalogItem key={item.id} item={item} type={type} usage={usage[item.name] || 0} sorting={sortingId === item.id} canMoveUp={index > 0} canMoveDown={index < peers.length - 1} onStartSort={setSortingId} onEndSort={() => setSortingId(null)} onMove={onMove} onEdit={item => onEdit(type, item)} onHide={onHide} onRestore={onRestore} onDelete={onDelete} />;
+    return <CatalogItem key={item.id} item={item} color={colors[item.name]} type={type} usage={usage[item.name] || 0} sorting={sortingId === item.id} canMoveUp={index > 0} canMoveDown={index < peers.length - 1} onStartSort={setSortingId} onEndSort={() => setSortingId(null)} onMove={onMove} onEdit={item => onEdit(type, item)} onHide={onHide} onRestore={onRestore} onDelete={onDelete} />;
   };
   return <section className="settings-section" aria-labelledby={`${type}-settings-title`}>
     {children}
@@ -82,7 +86,7 @@ function CatalogEditor({ editor, draft, investment, statsTag, onDraftChange, onI
   const noun = editor.type === 'account' ? '帳戶' : '分類';
   return <div className="catalog-edit-layer" onMouseDown={event => { if (event.target === event.currentTarget) onCancel(); }}>
     <section className="catalog-edit-panel" role="dialog" aria-modal="true" aria-labelledby="catalog-edit-title">
-      <header><div><small>帳本結構</small><h3 id="catalog-edit-title">編輯{noun}</h3></div><button type="button" onClick={onCancel} aria-label="關閉編輯">×</button></header>
+      <header><div><small>帳本結構</small><h3 id="catalog-edit-title">編輯{noun}</h3></div><button type="button" onClick={onCancel} aria-label="關閉編輯"><CloseIcon /></button></header>
       <p>目前名稱 <strong>{editor.item.name}</strong></p>
       <form onSubmit={onSave}>
         <label><span>新的{noun}名稱</span><input value={draft} onChange={event => onDraftChange(event.target.value)} maxLength="24" required autoFocus /></label>
@@ -167,7 +171,7 @@ function SyncSection({ isEmpty, driveConfigured, autoSyncEnabled, syncInterval, 
   return <section className="settings-section sync-settings" aria-labelledby="sync-settings-title">
     <div className="settings-section-heading"><div><h3 id="sync-settings-title">資料與同步</h3><p>{isEmpty ? '這台裝置尚無帳目，可從私密備份安全還原。' : 'IndexedDB 是主資料庫，Google Drive 保存私密備份。'}</p></div></div>
     <article className="settings-card"><div><strong>本機資料庫</strong><small>歷史帳目不包含在公開網站或 GitHub 原始碼中。</small></div>{isEmpty ? <label className="file-picker">從本機私密備份還原<input type="file" accept=".json,application/json" onChange={event => { const file = event.target.files?.[0]; if (file) onRestoreFile(file); event.target.value = ''; }} /></label> : <button onClick={onBackup}>下載安全備份</button>}</article>
-    <article className="settings-card"><div><strong>Google Drive</strong><small><i className={driveConfigured ? 'online' : 'offline'}></i>{driveConfigured ? syncDescription || (autoSyncEnabled ? `自動同步：${intervalLabel}；週期到了會在下次開啟時請你登入 Google` : '登入同步後將自動備份新交易') : '尚未設定 Google OAuth Client ID'}</small></div><button className="primary" disabled={!driveConfigured || syncing} onClick={onSync}>{syncing ? '正在安全處理…' : isEmpty ? '登入並私密還原' : autoSyncEnabled ? '立即同步' : '登入並同步'}</button><label className="sync-interval"><span>自動同步週期</span><select value={syncInterval} onChange={event => onSyncIntervalChange(event.target.value)} disabled={!driveConfigured}>{intervals.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>{lastSynced && <small className="last-sync">上次同步：{new Date(lastSynced).toLocaleString('zh-TW')}</small>}</article>
+    <article className="settings-card"><div><strong>Google Drive</strong><small><i className={!driveConfigured ? 'offline' : autoSyncEnabled ? 'online' : 'idle'}></i>{driveConfigured ? syncDescription || (autoSyncEnabled ? `自動同步：${intervalLabel}；週期到了會在下次開啟時請你登入 Google` : '登入同步後將自動備份新交易') : '尚未設定 Google OAuth Client ID'}</small></div><button className="primary" disabled={!driveConfigured || syncing} onClick={onSync}>{syncing ? '正在安全處理…' : isEmpty ? '登入並私密還原' : autoSyncEnabled ? '立即同步' : '登入並同步'}</button><label className="sync-interval"><span>自動同步週期</span><select value={syncInterval} onChange={event => onSyncIntervalChange(event.target.value)} disabled={!driveConfigured}>{intervals.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>{lastSynced && <small className="last-sync">上次同步：{new Date(lastSynced).toLocaleString('zh-TW')}</small>}</article>
     <InstallCard installer={installer} onInstall={onInstall} />
     <UpdateCard updateReady={updateReady} checking={checkingUpdate} onCheck={onCheckUpdate} />
   </section>;
@@ -202,12 +206,12 @@ export default function SettingsDialog(props) {
   }, [editor]);
   return <dialog open className="settings-dialog" aria-labelledby="settings-title">
     <div className="settings-shell" inert={editor ? true : undefined}>
-      <header className="settings-header"><div className="settings-title"><GearIcon /><div><h2 id="settings-title">設定</h2><small>帳本結構與私密同步</small></div></div><button className="settings-close" onClick={props.onClose} aria-label="關閉">×</button></header>
+      <header className="settings-header"><div className="settings-title"><GearIcon /><div><h2 id="settings-title">設定</h2><small>帳本結構與私密同步</small></div></div><button className="settings-close" onClick={props.onClose} aria-label="關閉"><CloseIcon /></button></header>
       <nav className="settings-tabs" aria-label="設定分類">{sections.map((label, index) => <button className={page === index ? 'active' : ''} key={label} onClick={() => setPage(index)}>{label}</button>)}</nav>
       <div className="settings-body"><SwipePages index={page} onIndexChange={setPage} pages={[
         <HomeSection key="home" metrics={props.homeMetrics} onToggle={props.onToggleHomeMetric} onMove={props.onMoveHomeMetric} />,
         <CatalogSection key="accounts" type="account" items={props.catalog.accounts} usage={props.accountUsage} onAdd={props.onAddAccount} onEdit={beginEdit} onHide={props.onHideAccount} onRestore={props.onRestoreAccount} onDelete={props.onDeleteAccount} onMove={props.onMoveAccount} />,
-        <CatalogSection key="categories" type="category" items={props.catalog.categories} usage={props.categoryUsage} onAdd={props.onAddCategory} onEdit={beginEdit} onHide={props.onHideCategory} onRestore={props.onRestoreCategory} onDelete={props.onDeleteCategory} onMove={props.onMoveCategory}><article className="settings-card category-display-setting">
+        <CatalogSection key="categories" type="category" items={props.catalog.categories} colors={props.colors} usage={props.categoryUsage} onAdd={props.onAddCategory} onEdit={beginEdit} onHide={props.onHideCategory} onRestore={props.onRestoreCategory} onDelete={props.onDeleteCategory} onMove={props.onMoveCategory}><article className="settings-card category-display-setting">
           <div><strong>分類項目顯示方式</strong><small>選擇新增交易時的分類樣式，方塊列可左右滑動。</small></div>
           <div className="category-display-options" role="group" aria-label="分類項目顯示方式">
             <button type="button" aria-pressed={props.categoryDisplay === 'default'} onClick={() => props.onCategoryDisplayChange('default')}>原本樣式</button>
