@@ -5,7 +5,7 @@ import SwipePages from './components/SwipePages.jsx';
 import useTimeline from './components/useTimeline.js';
 import { all, initializeDatabase, put, putMany, settingsObject } from './lib/db.js';
 import { alignTransactionsToCatalog, catalogFromBackup, catalogUsage, cleanCatalogName, defaultStatsTag, mergeCatalog, moveCatalogEntry, normalizeCatalog, renameTransactionReferences, sameCatalogName } from './lib/catalog.js';
-import { amountOf, assetTrend, calculate, completeTransfer, defaultAccounts, earlierSpending, isAccountTransfer, isTransferTo, num, periodTotals, trend } from './lib/ledger.js';
+import { amountOf, assetTrend, calculate, completeTransfer, defaultAccounts, earlierSpending, isAccountTransfer, isFormula, isTransferTo, num, periodTotals, trend, typedAmount } from './lib/ledger.js';
 import { connectDrive, downloadBackup, hasFreshDriveToken, mergeTransactions, prepareDrive, uploadBackup } from './lib/drive.js';
 import { driveSyncDue as isDriveSyncDue, loadPreferences, savePreferences } from './lib/preferences.js';
 import { findHomeMetric, homeMetricTone, maxHomeMetrics, moveHomeMetric, normalizeHomeMetrics } from './lib/metrics.js';
@@ -607,7 +607,7 @@ function StatsDialog({ initialMode, initialDate, ledger, accounts, categoryDefin
 }
 
 function EditDialog({ record, accounts, allAccounts, categories, onClose, onSave, onDelete }) {
-  const [form, setForm] = useState(() => ({ ...record, expense: record.expense || '', income: record.income || '' }));
+  const [form, setForm] = useState(() => ({ ...record, expense: typedAmount(record.expense, record.expenseFormula), income: typedAmount(record.income, record.incomeFormula) }));
   const change = event => setForm(current => ({ ...current, [event.target.name]: event.target.value }));
   const submit = event => { event.preventDefault(); onSave(form); };
   const confirmDelete = () => {
@@ -990,7 +990,8 @@ export default function App() {
     const [expense, income] = [input.expense, input.income].map(amountOf);
     if (!(expense >= 0 && income >= 0)) { setNotice('金額請輸入數字或算式，例如 120+85*2。'); return null; }
     if (!expense && !income) { setNotice('請填入支出或收入。'); return null; }
-    return completeTransfer({ ...input, expense, income }, allAccounts);
+    const [expenseFormula, incomeFormula] = [input.expense, input.income].map(text => (isFormula(text) ? text.trim() : undefined));
+    return completeTransfer({ ...input, expense, income, expenseFormula, incomeFormula }, allAccounts);
   };
 
   const addTransaction = async input => {
